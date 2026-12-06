@@ -221,26 +221,33 @@ kubectl -n hub logs deploy/hub-web -c gunicorn
 
 ## 9. Mettre à jour
 
-On refait seulement cette étape à chaque publication. Les étapes 1 à 8 ne se rejouent pas. Le Secret `hub`, la base `hub` et le disque `hub-media` restent en place.
+On refait seulement cette étape à chaque publication, sur le VPS. Les étapes 1 à 8 ne se rejouent pas. Le Secret `hub`, la base `hub` et le disque `hub-media` restent en place. On ne recrée pas l'utilisateur Postgres et on ne supprime pas le namespace.
 
-La lettre notée à l'étape 4 ne change pas d'une publication à l'autre.
+La lettre notée à l'étape 4 ne change pas d'une publication à l'autre. Choix A : l'image vient de GitHub (`ghcr.io/stevy64/gaboma-hub:main`). Choix B : elle est construite sur le VPS (`gaboma-hub:1`).
+
+Cette publication ajoute la console sur `/admin/`, les migrations `hub` jusqu'à `0028`, le sitemap et `robots.txt`. `manage.py migrate` joue aussi `django.contrib.sites` et enregistre le domaine pris dans `PUBLIC_BASE_URL`. Ce domaine doit rester `https://hub.gabomazone.com`, et `DEBUG` doit rester `false`. Sinon Google voit `Disallow: /`, ou les liens canoniques pointent vers une mauvaise adresse.
 
 ### 9.1 Récupérer le code
-
-Sur le VPS :
 
 ```bash
 cd /srv/hub
 git pull --ff-only
+sudo install -m 755 /srv/hub/deploy/k8s/cluster/update.sh /usr/local/bin/hub-deploy
 ```
 
-Ça a marché si git affiche `Already up to date` ou `Fast-forward`. S'il affiche `Not possible to fast-forward`, ne forcez rien : le dossier `/srv/hub` a été modifié à la main.
+Ça a marché si git affiche `Already up to date` ou `Fast-forward`. S'il affiche `Not possible to fast-forward`, ne forcez rien : le dossier `/srv/hub` a été modifié à la main. La seconde commande réinstalle `hub-deploy` : le script du dépôt est celui qui migre avant de redémarrer.
 
 ### 9.2 Image
 
 #### Choix A
 
-Attendez que l'onglet Actions soit vert. L'étiquette `main` de `ghcr.io/stevy64/gaboma-hub` est alors prête. Rien ne se construit sur le VPS.
+Le push sur `main` lance le workflow `image` s'il est installé dans `.github/workflows/hub-image.yml`. Attendez que l'onglet Actions soit vert. L'étiquette `main` de `ghcr.io/stevy64/gaboma-hub` est alors prête. Rien ne se construit sur le VPS.
+
+```bash
+sudo k3s ctr images pull ghcr.io/stevy64/gaboma-hub:main
+```
+
+Ça a marché si la commande se termine sans `unauthorized`.
 
 #### Choix B
 
@@ -255,7 +262,7 @@ sudo k3s ctr images ls | grep gaboma-hub
 
 ### 9.3 Appliquer
 
-Le script attend Redis, joue la migration, puis redémarre le site. Si la migration échoue, il s'arrête et le site déjà en service reste.
+Le script attend Redis, supprime l'ancien Job, joue `manage.py migrate --noinput`, puis redémarre `hub-web`. Si la migration échoue, il s'arrête et le site déjà en service reste. Les fichiers de `/app/media` ne sont pas touchés.
 
 Choix A :
 
@@ -275,20 +282,35 @@ Si la commande s'arrête sur le Job :
 kubectl -n hub logs job/hub-migrate
 ```
 
-Corrigez la cause, puis relancez la même commande `hub-deploy`. Ne supprimez pas le disque pour recommencer.
+Corrigez la cause, puis relancez la même commande `hub-deploy`. Ne supprimez pas le disque `hub-media` pour recommencer.
 
-Ça a marché si la commande se termine sans erreur.
+Ça a marché si la commande se termine sans erreur et si les journaux du Job se terminent par les migrations `hub` et `sites`, sans traceback.
 
 ### 9.4 Vérifier
 
 ```bash
 kubectl -n hub rollout status deployment/hub-web
 curl -fsS https://hub.gabomazone.com/health/ready/
+curl -fsS https://hub.gabomazone.com/robots.txt
+curl -fsS https://hub.gabomazone.com/sitemap.xml
 ```
 
-Ça a marché si le rollout affiche `successfully rolled out` et si `curl` affiche `"status": "ok"`.
+Ça a marché si :
 
-Ouvrez `https://hub.gabomazone.com/` puis `https://hub.gabomazone.com/admin/`.
+- le rollout affiche `successfully rolled out` ;
+- la sonde affiche `"status": "ok"` ;
+- `robots.txt` contient `Allow: /`, `Disallow: /admin/` et `Sitemap: https://hub.gabomazone.com/sitemap.xml` ;
+- `sitemap.xml` cite l'accueil, la FAQ, les conditions et des fiches déjà publiées, pas `/admin/` ni `/compte/`.
+
+Ouvrez ensuite :
+
+- `https://hub.gabomazone.com/`
+- `https://hub.gabomazone.com/admin/` pour la console
+- `https://hub.gabomazone.com/admin/systeme/` seulement si vous avez besoin de l'admin Django
+
+```bash
+kubectl -n hub logs deploy/hub-web -c gunicorn --tail=80
+```
 
 ### 9.5 Revenir à la version d'avant
 
@@ -308,5 +330,7 @@ Le prochain `hub-deploy` reprend l'étiquette `main`, parce que les manifests di
 - Activer `ufw`.
 - Commiter `/etc/hub/app.env`, ou réutiliser le Secret `wayize`.
 - Lancer `hub-deploy` sans `local` si l'image a été construite sur le VPS.
+- Passer `DEBUG=true` sur le cluster pour « tester » : `robots.txt` interdit alors tout le site.
+- Changer `PUBLIC_BASE_URL` vers `localhost` ou une IP : le sitemap et les liens canoniques suivraient cette adresse.
 - Relancer `CREATE USER` si la base existe déjà.
 - Supprimer le disque `hub-media` pour mettre à jour : les logos et les bannières y sont.
