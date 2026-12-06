@@ -156,6 +156,8 @@ sudo k3s kubectl -n hub create secret generic hub --from-env-file=/etc/hub/app.e
 
 Ça a marché si `kubectl -n hub get secrets` liste `hub`.
 
+`PUBLIC_BASE_URL` est le domaine canonique : balises Open Graph, `robots.txt` et `/sitemap.xml`. La migration `django.contrib.sites` (faite avec `manage.py migrate`) enregistre ce domaine. Après le déploiement, `curl -fsS https://hub.gabomazone.com/robots.txt` doit autoriser `/` et citer le sitemap, et `curl -fsS https://hub.gabomazone.com/sitemap.xml` ne doit lister que l'accueil, la FAQ, les conditions et les fiches publiées. Tant que `DEBUG=true`, `robots.txt` répond `Disallow: /`.
+
 Le site s'ouvre sans SingPay. Avant d'encaisser, ajoutez les clés de production dans `/etc/hub/app.env` (les noms sont dans `deploy/cluster.env.example`), supprimez le Secret, recréez-le, puis refaites l'étape 9. Le callback à déclarer est `https://hub.gabomazone.com/paiements/singpay/callback/`.
 
 L'e-mail se pose de la même façon. Sans `EMAIL_HOST`, Django écrit le message dans les journaux du pod.

@@ -5,6 +5,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("repertoire/", views.catalogue, name="catalogue"),
     path("applications/<slug:slug>/", views.detail, name="detail"),
+    path("applications/<slug:slug>/ouvrir/", views.open_application, name="open-app"),
     path("applications/<slug:slug>/avis/", views.save_review, name="review"),
     path("applications/<slug:slug>/avis/supprimer/", views.delete_review, name="delete-review"),
     path("favoris/<uuid:public_id>/", views.toggle_favorite, name="favorite"),

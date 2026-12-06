@@ -1,14 +1,89 @@
 {% load hub_tags %}
-<div class="catalogue-controls">
-  <form class="search-form clean-search" method="get" action="{% url 'hub:home' %}#applications">
+<div class="catalogue-controls ocean-search-dock stay-dock" data-stay-dock>
+  {% if is_filtered %}
+  <a class="brand stay-search-brand" href="{% url 'hub:home' %}" aria-label="{{ appearance.site_name|default:'Gaboma Hub' }}, retour à l'accueil">
+    {% if appearance.logo %}<img class="brand-logo" src="{{ appearance.logo.url }}" alt="">{% else %}<span class="brand-symbol" aria-hidden="true"><svg class="brand-squares" viewBox="0 0 64 64"><rect x="13" y="13" width="16" height="16" rx="4.5" fill="#ffffff"/><rect x="35" y="13" width="16" height="16" rx="4.5" fill="#ffffff"/><rect x="13" y="35" width="16" height="16" rx="4.5" fill="#ffffff"/><rect x="35" y="35" width="16" height="16" rx="4.5" fill="#ff952f"/></svg></span>{% endif %}
+    <span>Gaboma<span class="brand-light">hub</span><span class="brand-dot">.</span></span>
+  </a>
+  {% endif %}
+  <div class="stay-phone-toolbar">
+    <button type="button" class="stay-home-back" data-home-back aria-label="Retour à l'accueil">{% ui_icon 'back' %}</button>
+    <button type="button" class="stay-phone-fold-hit" data-stay-phone-open aria-expanded="false">
+      {% ui_icon 'search' %}
+      <span class="stay-phone-pill-copy">
+        <strong data-stay-phone-summary>Commencer ma recherche</strong>
+        <small data-stay-phone-sub>{% if selected_category %}{% for cat in categories %}{% if selected_category == cat.slug %}{{ cat.name }}{% endif %}{% endfor %}{% else %}Toutes{% endif %} · {% for item in catalogue_sorts %}{% if sort == item.key %}{{ item.label }}{% endif %}{% empty %}{% if sort == 'rating' %}Les mieux notées{% else %}Les nouveautés{% endif %}{% endfor %}</small>
+      </span>
+    </button>
+  </div>
+  <form class="search-form clean-search ocean-search-form stay-bar stay-search" id="catalogue-form" method="get" action="{% url 'hub:home' %}#applications" role="search" data-stay-bar>
     <input type="hidden" name="affichage" value="{{ layout }}">
     {% if favorites_only %}<input type="hidden" name="vue" value="favoris">{% endif %}
-    <label class="search"><span class="sr-only">Rechercher une application</span>{% ui_icon 'search' %}<input type="search" name="q" value="{{ query }}" placeholder="Quelle app recherchez-vous ?" autocomplete="off"><button type="submit" aria-label="Rechercher">{% ui_icon 'arrow' %}</button></label>
-    <details class="filter-panel" {% if selected_category or sort == 'rating' %}open{% endif %}>
-      <summary>{% ui_icon 'filter' %}<span>Filtres</span>{% if selected_category or sort == 'rating' %}<i aria-label="Filtres actifs"></i>{% endif %}</summary>
-      <div class="filter-options"><label for="category-filter">Catégorie<select id="category-filter" name="categorie"><option value="">Toutes les catégories</option>{% for cat in categories %}<option value="{{ cat.slug }}" {% if selected_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}</select></label><label for="sort-filter">Trier par<select id="sort-filter" name="tri"><option value="recent" {% if sort != 'rating' %}selected{% endif %}>Les nouveautés</option><option value="rating" {% if sort == 'rating' %}selected{% endif %}>Les mieux notées</option></select></label><button class="filter-submit" type="submit">Appliquer {% ui_icon 'check' %}</button></div>
-    </details>
+    <div class="stay-search-grow">
+    <div class="stay-phone-sheet-head">
+      <p class="stay-phone-sheet-title">Rechercher</p>
+      <button type="button" class="stay-phone-close" data-stay-phone-close aria-label="Fermer la recherche">✕</button>
+    </div>
+    <div class="stay-track">
+      <div class="stay-seg" data-stay-seg="query">
+        <label class="stay-seg-hit search">
+          <span class="stay-label">Application</span>
+          <span class="stay-seg-preview" data-stay-query-preview>{{ query|default:"Nom ou créateur" }}</span>
+          <input type="search" name="q" value="{{ query }}" placeholder="Nom ou créateur" autocomplete="off" enterkeyhint="search">
+        </label>
+        <div class="stay-pop" hidden>
+          <p class="stay-pop-kicker">Suggestions</p>
+          <div class="stay-suggests">{% for app in applications|slice:":6" %}<button type="button" class="stay-suggest" data-stay-fill="{{ app.name }}">{% include 'hub/_icon.html' with app=app %}<span><strong>{{ app.name }}</strong><small>{{ app.category.name }}</small></span></button>{% empty %}<p class="stay-pop-empty">Aucune application à suggérer.</p>{% endfor %}</div>
+        </div>
+      </div>
+      <div class="stay-seg stay-desktop-seg" data-stay-seg="category">
+        <button type="button" class="stay-seg-hit" aria-expanded="false" aria-haspopup="listbox">
+          <span class="stay-label">Catégorie</span>
+          <span class="stay-value-row"><span class="stay-value" data-stay-cat-label>{% for cat in categories %}{% if selected_category == cat.slug %}{{ cat.name }}{% endif %}{% endfor %}{% if not selected_category %}Toutes{% endif %}</span>{% ui_icon 'chevron-down' %}</span>
+        </button>
+        <select class="stay-native" id="category-filter" name="categorie" tabindex="-1" aria-hidden="true"><option value="">Toutes les catégories</option>{% for cat in categories %}<option value="{{ cat.slug }}" {% if selected_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}</select>
+        <div class="stay-pop" hidden>
+          <p class="stay-pop-kicker">Catégories</p>
+          <div class="stay-suggests">
+            <button type="button" class="stay-suggest{% if not selected_category %} is-current{% endif %}" data-stay-cat="" aria-selected="{% if not selected_category %}true{% else %}false{% endif %}"><span class="stay-suggest-mark">{% ui_icon 'grid' %}</span><span><strong>Toutes</strong><small>Tout le catalogue</small></span></button>
+            {% if directory_filters %}{% for item in directory_filters %}<button type="button" class="stay-suggest" data-stay-cat="{{ item.category.slug }}" data-stay-cat-name="{{ item.label }}"><span class="stay-suggest-mark">{% if item.image %}<img src="{{ item.image.url }}" alt="">{% elif item.category.image %}<img src="{{ item.category.image.url }}" alt="">{% else %}{% ui_icon item.icon %}{% endif %}</span><span><strong>{{ item.label }}</strong><small>{{ item.category.name }}</small></span></button>{% endfor %}{% else %}{% for cat in categories %}<button type="button" class="stay-suggest" data-stay-cat="{{ cat.slug }}" data-stay-cat-name="{{ cat.name }}"><span class="stay-suggest-mark">{% if cat.image %}<img src="{{ cat.image.url }}" alt="">{% else %}{% ui_icon 'grid' %}{% endif %}</span><span><strong>{{ cat.name }}</strong><small>Parcourir</small></span></button>{% endfor %}{% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="stay-seg stay-desktop-seg" data-stay-seg="sort">
+        <button type="button" class="stay-seg-hit" aria-expanded="false" aria-haspopup="listbox">
+          <span class="stay-label">Tri</span>
+          <span class="stay-value-row"><span class="stay-value" data-stay-sort-label>{% for item in catalogue_sorts %}{% if sort == item.key %}{{ item.label }}{% endif %}{% empty %}{% if sort == 'rating' %}Les mieux notées{% else %}Les nouveautés{% endif %}{% endfor %}</span>{% ui_icon 'chevron-down' %}</span>
+        </button>
+        <select class="stay-native" id="sort-filter" name="tri" tabindex="-1" aria-hidden="true">{% if catalogue_sorts %}{% for item in catalogue_sorts %}<option value="{{ item.key }}" {% if sort == item.key %}selected{% endif %}>{{ item.label }}</option>{% endfor %}{% else %}<option value="recent" {% if sort != 'rating' %}selected{% endif %}>Les nouveautés</option><option value="rating" {% if sort == 'rating' %}selected{% endif %}>Les mieux notées</option>{% endif %}</select>
+        <div class="stay-pop stay-pop-sort" hidden>
+          <p class="stay-pop-kicker">Trier par</p>
+          <div class="stay-suggests">
+            {% if catalogue_sorts %}{% for item in catalogue_sorts %}
+            <button type="button" class="stay-suggest{% if sort == item.key %} is-current{% endif %}" data-stay-sort="{{ item.key }}" data-stay-sort-name="{{ item.label }}" aria-selected="{% if sort == item.key %}true{% else %}false{% endif %}"><span class="stay-suggest-mark">{% if item.image %}<img src="{{ item.image.url }}" alt="">{% else %}{% ui_icon item.icon %}{% endif %}</span><span><strong>{{ item.label }}</strong><small>{{ item.hint|default:item.get_key_display }}</small></span></button>
+            {% endfor %}{% else %}
+            <button type="button" class="stay-suggest{% if sort != 'rating' %} is-current{% endif %}" data-stay-sort="recent" data-stay-sort-name="Les nouveautés" aria-selected="{% if sort != 'rating' %}true{% else %}false{% endif %}"><span class="stay-suggest-mark">{% ui_icon 'sparkles' %}</span><span><strong>Les nouveautés</strong><small>Les dernières arrivées</small></span></button>
+            <button type="button" class="stay-suggest{% if sort == 'rating' %} is-current{% endif %}" data-stay-sort="rating" data-stay-sort-name="Les mieux notées" aria-selected="{% if sort == 'rating' %}true{% else %}false{% endif %}"><span class="stay-suggest-mark">{% ui_icon 'star' %}</span><span><strong>Les mieux notées</strong><small>Selon les avis</small></span></button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <button class="stay-go" type="submit">{% ui_icon 'search' %}<span class="stay-go-label">Rechercher</span></button>
+    </div>
+    <div class="stay-phone-foot">
+      <button type="button" class="stay-phone-clear" data-stay-clear>Tout effacer</button>
+      <button class="stay-go stay-phone-submit" type="submit">{% ui_icon 'search' %}<span>Rechercher</span></button>
+    </div>
+    </div>
   </form>
-  <div class="category-chips" aria-label="Choisir une catégorie"><a class="category-chip {% if not selected_category %}selected{% endif %}" href="?affichage={{ layout }}&amp;tri={{ sort|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if favorites_only %}&amp;vue=favoris{% endif %}#applications">{% ui_icon 'grid' %}Tout</a>{% for cat in categories %}<a class="category-chip {% if selected_category == cat.slug %}selected{% endif %}" href="?categorie={{ cat.slug }}&amp;affichage={{ layout }}&amp;tri={{ sort|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if favorites_only %}&amp;vue=favoris{% endif %}#applications">{{ cat.name }}</a>{% endfor %}</div>
-  <div class="catalogue-bottom-controls"><span class="result-label">{{ total }} résultat{{ total|pluralize }}{% if query or selected_category or sort == 'rating' %} · <a href="?affichage={{ layout }}{% if favorites_only %}&amp;vue=favoris{% endif %}#applications">Effacer les filtres</a>{% endif %}</span><div class="layout-switch" role="group" aria-label="Affichage des applications"><a role="button" class="layout-choice {% if layout == 'grid' %}selected{% endif %}" href="{{ layout_urls.grid }}" data-layout="grid" aria-controls="app-catalogue" aria-label="Grille" aria-pressed="{% if layout == 'grid' %}true{% else %}false{% endif %}">{% ui_icon 'grid' %}<span class="sr-only">Grille</span></a><a role="button" class="layout-choice {% if layout == 'list' %}selected{% endif %}" href="{{ layout_urls.list }}" data-layout="list" aria-controls="app-catalogue" aria-label="Liste" aria-pressed="{% if layout == 'list' %}true{% else %}false{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg><span class="sr-only">Liste</span></a></div></div>
+  {% if is_filtered %}
+  <div class="stay-search-actions">
+    <a class="stay-search-submit" href="{% url 'hub:submit' %}"><span class="stay-submit-plus" aria-hidden="true">{% ui_icon 'plus' %}</span><span>Soumettre une app</span></a>
+    <a class="stay-search-account{% if user.is_authenticated %} is-connected{% endif %}"{% if user.is_authenticated %} data-account-hold-logout{% endif %} href="{% if user.is_authenticated %}{% url 'hub:dashboard' %}{% else %}{% url 'login' %}{% endif %}" aria-label="{% if user.is_authenticated %}Mon espace (maintenir pour se déconnecter){% else %}Se connecter{% endif %}" title="{% if user.is_authenticated %}Mon espace · Maintenir pour se déconnecter{% else %}Se connecter{% endif %}">
+      {% include 'hub/_account_face.html' %}
+    </a>
+  </div>
+  {% endif %}
+  <div class="stay-phone-scrim" data-stay-phone-scrim></div>
+  <div class="catalogue-bottom-controls stay-legacy-controls"><div class="layout-switch" role="group" aria-label="Affichage des applications"><a role="button" class="layout-choice {% if layout == 'grid' %}selected{% endif %}" href="{{ layout_urls.grid }}" data-layout="grid" aria-controls="app-catalogue" aria-label="Grille" aria-pressed="{% if layout == 'grid' %}true{% else %}false{% endif %}">{% ui_icon 'grid' %}<span class="sr-only">Grille</span></a><a role="button" class="layout-choice {% if layout == 'list' %}selected{% endif %}" href="{{ layout_urls.list }}" data-layout="list" aria-controls="app-catalogue" aria-label="Liste" aria-pressed="{% if layout == 'list' %}true{% else %}false{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg><span class="sr-only">Liste</span></a></div></div>
 </div>

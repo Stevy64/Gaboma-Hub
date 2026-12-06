@@ -1,0 +1,33 @@
+{% extends "console/base.html" %}
+{% block title %}Paramètres{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><p class="kicker">Hub</p><h1>Paramètres du site</h1></div>
+</header>
+<form class="stack panel" method="post" enctype="multipart/form-data">{% csrf_token %}
+  {% if form.errors %}<div class="error">{{ form.errors }}</div>{% endif %}
+  <h2 class="with-icon">{% include "console/_icon.html" with name="home" %}Identité</h2>
+  <label for="{{ form.site_name.id_for_label }}">Nom du site</label>{{ form.site_name }}
+  <span class="field-label">Logo</span>
+  <label class="drop" {% if form.instance.logo %}data-current="{{ form.instance.logo.url }}"{% endif %}>{{ form.logo }}</label>
+  {{ form.logo.errors }}
+  {% if form.instance.logo %}<p class="lead">Logo actuel conservé si vous n'en déposez pas un nouveau.</p>{% endif %}
+  <h2 class="with-icon">{% include "console/_icon.html" with name="sparkles" %}Bannière d'accueil</h2>
+  <label for="{{ form.hero_badge.id_for_label }}">Accroche</label>{{ form.hero_badge }}
+  <label for="{{ form.hero_title.id_for_label }}">Titre</label>{{ form.hero_title }}
+  <label for="{{ form.hero_subtitle.id_for_label }}">Titre accentué</label>{{ form.hero_subtitle }}
+  <label for="{{ form.hero_description.id_for_label }}">Message</label>{{ form.hero_description }}
+  <label for="{{ form.territory_line.id_for_label }}">Bandeau</label>{{ form.territory_line }}
+  <h2 class="with-icon">{% include "console/_icon.html" with name="book" %}Pied de page</h2>
+  <label for="{{ form.footer_lead.id_for_label }}">Texte</label>{{ form.footer_lead }}
+  <label for="{{ form.footer_colophon.id_for_label }}">Signature</label>{{ form.footer_colophon }}
+  <label for="{{ form.support_email.id_for_label }}">E-mail</label>{{ form.support_email }}
+  <label for="{{ form.support_phone.id_for_label }}">Téléphone</label>{{ form.support_phone }}
+  <label for="{{ form.whatsapp_number.id_for_label }}">WhatsApp de l'équipe</label>{{ form.whatsapp_number }}
+  <p class="lead">Les utilisateurs écrivent à l'équipe sur ce numéro. Laissez vide pour masquer le lien.</p>
+  <h2 class="with-icon">{% include "console/_icon.html" with name="eye" %}Affichage</h2>
+  <label class="switch">{{ form.showcase_enabled }}<span class="knob" aria-hidden="true"></span><span>Vitrine d'accueil</span></label>
+  <label class="switch">{{ form.discovery_enabled }}<span class="knob" aria-hidden="true"></span><span>Carrousels de découverte</span></label>
+  {% if can_edit_settings %}<button class="act peach" type="submit"><span>Enregistrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>{% else %}<p class="empty">Lecture seule.</p>{% endif %}
+</form>
+{% endblock %}

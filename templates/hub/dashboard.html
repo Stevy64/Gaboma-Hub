@@ -1,1 +1,197 @@
-{% extends 'base.html' %}{% load hub_tags %}{% block title %}Mon espace · Gaboma Hub{% endblock %}{% block content %}<section class="page-shell"><div class="page-heading"><div><p class="eyebrow">VOTRE ESPACE PERSONNEL</p><h1>Bonjour {{ user.username }}<span class="brand-dot">.</span></h1><p class="lead">Vos applications soumises et leur progression.</p></div><a class="primary-button button-link" href="{% url 'hub:submit' %}">{% if user.is_staff %}Ajouter gratuitement{% else %}Soumettre une application{% endif %} {% ui_icon 'plus' %}</a></div><div class="account-actions"><a href="{% url 'hub:home' %}?vue=favoris">{% ui_icon 'heart' %}Mes favoris</a><a href="{% url 'password_change' %}">{% ui_icon 'lock' %}Mot de passe</a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% ui_icon 'logout' %}Se déconnecter</button></form></div><div class="submission-list">{% for app in applications %}<article class="surface submission-row"><div class="submission-identity">{% include 'hub/_icon.html' with app=app %}<div><h2>{{ app.name }}</h2><p>{{ app.category.name }}</p></div></div><span class="status status-{{ app.status }}">{{ app.get_status_display }}</span><a class="secondary-button button-link" href="{% url 'hub:submission' app.public_id %}">{% ui_icon 'clock' %}Voir le suivi</a></article>{% empty %}<div class="surface empty-state"><h2>Votre première application commence ici.</h2><p>Soumettez votre application ou un service utile découvert ailleurs.</p><a class="primary-button button-link" href="{% url 'hub:submit' %}">Soumettre une application</a></div>{% endfor %}</div></section>{% endblock %}
+{% extends 'base.html' %}{% load static hub_tags %}
+{% block title %}Mon espace · Gaboma Hub{% endblock %}
+{% block body_class %}account-studio {% endblock %}
+{% block content %}
+<section class="page-shell studio-shell" data-studio data-studio-current="{{ studio_tab }}">
+  <header class="studio-hero">
+    <div class="studio-identity">
+      {% if photo_form %}
+      <form class="studio-avatar-form" method="post" enctype="multipart/form-data" action="{% url 'hub:dashboard' %}">
+        {% csrf_token %}
+        <label class="studio-avatar is-editable">
+          {% if user.profile.photo %}<img src="{{ user.profile.photo.url }}" alt="">{% else %}<span aria-hidden="true">{{ user.username|first|upper }}</span>{% endif %}
+          <em class="studio-avatar-add" aria-hidden="true">{% ui_icon 'image' %}</em>
+          {{ photo_form.photo }}
+          <span class="sr-only">Ajouter une photo de profil</span>
+        </label>
+        {% if photo_form.photo.errors %}<p class="studio-photo-error">{{ photo_form.photo.errors.0 }}</p>{% endif %}
+      </form>
+      {% else %}
+      <span class="studio-avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
+      {% endif %}
+      <div>
+        <h1>Bonjour {{ user.username }}<span class="brand-dot">.</span></h1>
+        {% if user.profile and user.profile.phone_number %}
+        <p class="studio-phone" title="Numéro d'identification, non modifiable">{% ui_icon 'phone' %}<span>{{ user.profile.formatted_phone }}</span>{% ui_icon 'lock' %}</p>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <div class="studio-nav" role="tablist" aria-label="Votre espace" data-studio-index="{% if studio_tab == 'audience' %}1{% elif studio_tab == 'compte' %}2{% else %}0{% endif %}">
+    <span class="studio-nav-glider" aria-hidden="true"></span>
+    <a class="studio-nav-item{% if studio_tab == 'apps' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}" role="tab" aria-selected="{% if studio_tab == 'apps' %}true{% else %}false{% endif %}" data-studio-tab="apps" data-studio-nav="0">{% ui_icon 'grid' %}<span>Apps</span></a>
+    <a class="studio-nav-item{% if studio_tab == 'audience' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=audience" role="tab" aria-selected="{% if studio_tab == 'audience' %}true{% else %}false{% endif %}" data-studio-tab="audience" data-studio-nav="1">{% ui_icon 'heart' %}<span>Audience</span></a>
+    <a class="studio-nav-item{% if studio_tab == 'compte' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=compte" role="tab" aria-selected="{% if studio_tab == 'compte' %}true{% else %}false{% endif %}" data-studio-tab="compte" data-studio-nav="2">{% ui_icon 'user' %}<span>Profile</span></a>
+    <button type="button" class="studio-nav-item studio-nav-exit" data-logout-open data-studio-nav="3">{% ui_icon 'power' %}<span>Quitter</span></button>
+  </div>
+
+  <div class="studio-stage">
+    <section class="studio-panel{% if studio_tab == 'apps' %} is-shown{% endif %}" data-studio-panel="apps" {% if studio_tab != 'apps' %}hidden{% endif %} role="tabpanel">
+      <div class="studio-section-head">
+        <h2>Vos applications</h2>
+        <p>{{ applications|length }} fiche{{ applications|length|pluralize }}</p>
+      </div>
+      <div class="studio-app-list">
+        {% for app in applications %}
+        <article class="studio-app">
+          <a class="studio-app-main" href="{% url 'hub:submission' app.public_id %}">
+            {% include 'hub/_icon.html' with app=app %}
+            <div class="studio-app-copy">
+              <h3>{{ app.name }}</h3>
+              <p>{{ app.category.name }} · {{ app.get_status_display }}</p>
+            </div>
+            {% ui_icon 'chevron-right' %}
+          </a>
+          <ul class="studio-stats">
+            <li>{% ui_icon 'heart' %}<strong>{{ app.like_count|default:0|compact_int }}</strong><span>favoris</span></li>
+            <li>{% ui_icon 'star' %}<strong>{% if app.review_total %}{{ app.rating_avg|floatformat:1 }}{% else %}—{% endif %}</strong><span>note</span></li>
+            <li>{% ui_icon 'message' %}<strong>{{ app.review_total|default:0|compact_int }}</strong><span>avis</span></li>
+          </ul>
+        </article>
+        {% empty %}
+        <div class="studio-empty">
+          <h3>Votre première application commence ici.</h3>
+          <p>Publiez un service utile. Les favoris, notes et avis s’afficheront sur chaque fiche.</p>
+          <a class="studio-publish" href="{% url 'hub:submit' %}"><span>Publier une app</span><i aria-hidden="true">{% ui_icon 'plus' %}</i></a>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="studio-panel{% if studio_tab == 'audience' %} is-shown{% endif %}" data-studio-panel="audience" {% if studio_tab != 'audience' %}hidden{% endif %} role="tabpanel">
+      <div class="studio-section-head">
+        <h2>Audience</h2>
+        <p>{% if audience.published %}{{ audience.published }} app{{ audience.published|pluralize }} publiée{{ audience.published|pluralize }}{% else %}Aucune app publiée{% endif %}</p>
+      </div>
+      {% if published_apps %}
+      <ul class="studio-app-list">
+        {% for app in published_apps %}
+        <li class="studio-app">
+          <a class="studio-app-main" href="{{ app.get_absolute_url }}">
+            {% include 'hub/_icon.html' with app=app %}
+            <div class="studio-app-copy">
+              <h3>{{ app.name }}</h3>
+              <p>Fiche publique</p>
+            </div>
+            {% ui_icon 'chevron-right' %}
+          </a>
+          <ul class="studio-stats">
+            <li>{% ui_icon 'heart' %}<strong>{{ app.like_count|default:0|compact_int }}</strong><span>favoris</span></li>
+            <li>{% ui_icon 'star' %}<strong>{% if app.review_total %}{{ app.rating_avg|floatformat:1 }}{% else %}—{% endif %}</strong><span>note</span></li>
+            <li>{% ui_icon 'message' %}<strong>{{ app.review_total|default:0|compact_int }}</strong><span>avis</span></li>
+          </ul>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="studio-empty">
+        <h3>Rien à mesurer pour l’instant.</h3>
+        <p>Dès qu’une fiche est publiée, vous verrez les favoris, la note et les avis de chaque application.</p>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="studio-panel{% if studio_tab == 'compte' %} is-shown{% endif %}" data-studio-panel="compte" {% if studio_tab != 'compte' %}hidden{% endif %} role="tabpanel">
+      <div class="studio-section-head">
+        <h2>Profile</h2>
+        <p>Identité et accès</p>
+      </div>
+      <div class="studio-menu studio-profile">
+        {% if photo_form %}
+        <button type="button" class="studio-setting is-action" data-photo-pick>
+          <span class="studio-setting-icon">{% ui_icon 'image' %}</span>
+          <div>
+            <p>Photo de profil</p>
+            <strong>{% if user.profile.photo %}Photo enregistrée{% else %}Ajouter une photo{% endif %}</strong>
+            <small>Touchez pour choisir une image · JPG, PNG ou WebP.</small>
+          </div>
+          <span class="studio-setting-cta">Choisir</span>
+        </button>
+        {% endif %}
+        <div class="studio-setting is-readonly">
+          <span class="studio-setting-icon">{% ui_icon 'user' %}</span>
+          <div>
+            <p>Nom d’utilisateur</p>
+            <strong>{{ user.username }}</strong>
+          </div>
+          <span class="studio-setting-tag">Affiché</span>
+        </div>
+        <div class="studio-setting is-locked">
+          <span class="studio-setting-icon">{% ui_icon 'whatsapp' %}</span>
+          <div>
+            <p>WhatsApp</p>
+            <strong>{% if user.profile and user.profile.phone_number %}{{ user.profile.formatted_phone }}{% else %}Non renseigné{% endif %}</strong>
+            <small>Numéro WhatsApp du compte, non modifiable.</small>
+          </div>
+          <span class="studio-setting-tag is-lock">{% ui_icon 'lock' %}Verrouillé</span>
+        </div>
+        <a class="studio-setting is-action" href="{% url 'hub:home' %}?vue=favoris">
+          <span class="studio-setting-icon is-warm">{% ui_icon 'heart' %}</span>
+          <div>
+            <p>Favoris</p>
+            <strong>Vos apps enregistrées</strong>
+          </div>
+          <span class="studio-setting-cta is-soft">Ouvrir</span>
+        </a>
+        {% if appearance.whatsapp_href %}
+        <a class="studio-setting is-action" href="{{ appearance.whatsapp_href }}" target="_blank" rel="noopener noreferrer">
+          <span class="studio-setting-icon">{% ui_icon 'whatsapp' %}</span>
+          <div>
+            <p>Équipe</p>
+            <strong>Écrire à Gaboma Hub</strong>
+            <small>Ouvre WhatsApp pour contacter l'équipe.</small>
+          </div>
+          <span class="studio-setting-cta is-soft">Ouvrir</span>
+        </a>
+        {% endif %}
+        <a class="studio-setting is-action" href="{% url 'password_change' %}">
+          <span class="studio-setting-icon">{% ui_icon 'lock' %}</span>
+          <div>
+            <p>Sécurité</p>
+            <strong>Changer le mot de passe</strong>
+          </div>
+          <span class="studio-setting-cta is-soft">Modifier</span>
+        </a>
+        <button type="button" class="studio-setting is-exit is-action" data-logout-open>
+          <span class="studio-setting-icon is-exit">{% ui_icon 'power' %}</span>
+          <div>
+            <p>Session</p>
+            <strong>Se déconnecter</strong>
+          </div>
+          <span class="studio-setting-cta is-danger">Quitter</span>
+        </button>
+      </div>
+    </section>
+  </div>
+</section>
+{% endblock %}
+{% block extra_dialogs %}
+{% if show_welcome %}
+<dialog class="hub-logout-modal hub-welcome-modal" id="hub-welcome-confirm">
+  <button class="hub-logout-backdrop" type="button" data-welcome-close aria-label="Fermer"></button>
+  <div class="hub-logout-dialog" role="dialog" aria-modal="true" aria-labelledby="hub-welcome-title" aria-describedby="hub-welcome-desc">
+    <span class="hub-logout-grab" aria-hidden="true"></span>
+    <div class="hub-logout-stage" aria-hidden="true">
+      <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261205-stay92" alt="" width="864" height="1152" decoding="async">
+    </div>
+    <p class="hub-logout-kicker">Bienvenue</p>
+    <h2 id="hub-welcome-title">Votre compte est créé !</h2>
+    <p id="hub-welcome-desc">Bienvenue dans le hub, <strong>{{ user.username }}</strong>.</p>
+    <div class="hub-logout-actions hub-welcome-actions">
+      <button type="button" class="hub-logout-confirm" data-welcome-close>C’est parti</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+{% endblock %}

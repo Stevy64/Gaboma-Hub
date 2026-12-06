@@ -1,0 +1,317 @@
+"""Formulaires de la console. Les images passent par le réencodage public."""
+
+from __future__ import annotations
+
+from django import forms
+
+from hub.images import PublicImageField
+from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance
+
+
+def dress(form: forms.BaseForm) -> None:
+    """Pose une classe commune, sans toucher aux cases à cocher."""
+    for field in form.fields.values():
+        if isinstance(field.widget, forms.CheckboxInput):
+            continue
+        field.widget.attrs.setdefault("class", "control")
+
+
+class Dressed:
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        dress(self)
+
+
+class HubSettingsForm(Dressed, forms.ModelForm):
+    logo = PublicImageField(
+        label="Logo",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+    class Meta:
+        model = HubAppearance
+        fields = [
+            "logo", "site_name", "hero_badge", "hero_title", "hero_subtitle", "hero_description", "territory_line",
+            "footer_lead", "footer_colophon", "support_email", "support_phone", "whatsapp_number",
+            "showcase_enabled", "discovery_enabled",
+        ]
+
+    def save(self, commit=True):
+        # Un champ fichier vide ne doit pas effacer le logo déjà en place.
+        previous = ""
+        if self.instance.pk and not self.files.get("logo"):
+            previous = HubAppearance.objects.filter(pk=self.instance.pk).values_list("logo", flat=True).first() or ""
+        saved = super().save(commit=False)
+        if previous:
+            saved.logo = previous
+        if commit:
+            saved.save()
+        return saved
+
+
+class FeeForm(Dressed, forms.Form):
+    submission_fee = forms.IntegerField(min_value=1, max_value=1_000_000, label="Abonnement annuel (FCFA)")
+
+
+class CategoryForm(Dressed, forms.Form):
+    name = forms.CharField(max_length=60, label="Nom de la catégorie")
+    order = forms.IntegerField(min_value=0, max_value=999, required=False, label="Ordre")
+    image = PublicImageField(
+        label="Image",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+
+class AdForm(Dressed, forms.ModelForm):
+    image = PublicImageField(
+        label="Visuel",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    video = forms.FileField(
+        label="Vidéo",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "video/mp4,video/webm"}),
+    )
+
+    class Meta:
+        model = Advertisement
+        fields = ["title", "sponsor", "section_title", "placement", "target_url", "image", "video", "is_active", "order"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["order"].required = False
+        if not self.is_bound and not self.instance.pk:
+            self.fields["is_active"].initial = True
+
+    def clean_order(self):
+        return self.cleaned_data.get("order") or 0
+
+    def clean(self):
+        cleaned = super().clean()
+        video = self.files.get("video")
+        if video is not None and getattr(video, "size", 0) > 20 * 1024 * 1024:
+            self.add_error("video", "La vidéo doit peser au maximum 20 Mo.")
+        if video is not None:
+            suffix = (getattr(video, "name", "") or "").rsplit(".", 1)[-1].lower()
+            if suffix not in {"mp4", "webm"}:
+                self.add_error("video", "Utilisez une vidéo MP4 ou WebM.")
+        return cleaned
+
+    def save(self, commit=True):
+        previous = self._kept_files()
+        saved = super().save(commit=False)
+        for key, value in previous.items():
+            setattr(saved, key, value)
+        if commit:
+            saved.save()
+        return saved
+
+    def _kept_files(self) -> dict[str, str]:
+        if not self.instance.pk:
+            return {}
+        row = Advertisement.objects.filter(pk=self.instance.pk).values("image", "video").first() or {}
+        kept = {}
+        for key in ("image", "video"):
+            if not self.files.get(key) and row.get(key):
+                kept[key] = row[key]
+        return kept
+
+
+class FilterForm(Dressed, forms.ModelForm):
+    category = forms.ModelChoiceField(queryset=Category.objects.order_by("name"), empty_label="Choisir une catégorie", label="Catégorie")
+    image = PublicImageField(
+        label="Image",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+    class Meta:
+        model = CatalogueFilter
+        fields = ["label", "category", "icon", "tone", "image", "order", "is_active"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["order"].required = False
+
+    def clean_order(self):
+        return self.cleaned_data.get("order") or 0
+
+    def save(self, commit=True):
+        previous = ""
+        if self.instance.pk and not self.files.get("image"):
+            previous = CatalogueFilter.objects.filter(pk=self.instance.pk).values_list("image", flat=True).first() or ""
+        saved = super().save(commit=False)
+        if previous:
+            saved.image = previous
+        if commit:
+            saved.save()
+        return saved
+
+
+class ApplicationCreateForm(Dressed, forms.ModelForm):
+    """Nouvelle fiche offerte par l'administration. Le slug vide est généré ensuite."""
+
+    slug = forms.SlugField(required=False, label="Adresse publique")
+    logo = PublicImageField(
+        label="Logo",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    banner = PublicImageField(
+        label="Bannière",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    status = forms.ChoiceField(
+        label="Publication",
+        choices=[
+            (Application.Status.PUBLISHED, "Publier tout de suite"),
+            (Application.Status.DRAFT, "Garder en brouillon"),
+        ],
+        initial=Application.Status.PUBLISHED,
+    )
+
+    class Meta:
+        model = Application
+        fields = [
+            "name", "slug", "category", "description", "about", "creator_name", "creator_city",
+            "website_url", "color", "icon", "is_premium", "logo", "banner", "status",
+        ]
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 3}),
+            "about": forms.Textarea(attrs={"rows": 4}),
+        }
+
+    def clean(self):
+        # La validation du modèle exige ce drapeau avant d'accepter une publication.
+        self.instance.is_admin_added = True
+        cleaned = super().clean()
+        slug = (cleaned.get("slug") or "").strip()
+        if not slug and cleaned.get("name"):
+            from hub.console.actions import _unique_slug
+            cleaned["slug"] = _unique_slug(cleaned["name"])
+        return cleaned
+
+
+class PhotoForm(Dressed, forms.ModelForm):
+    image = PublicImageField(
+        label="Capture",
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+    class Meta:
+        model = ApplicationPhoto
+        fields = ["image", "caption"]
+
+
+class ApplicationEditForm(Dressed, forms.ModelForm):
+    """Fiche éditable sans toucher au tarif figé, au slug ni à l'état de modération."""
+
+    logo = PublicImageField(
+        label="Logo",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    banner = PublicImageField(
+        label="Bannière",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+    class Meta:
+        model = Application
+        fields = [
+            "name", "category", "description", "about", "creator_name", "creator_city",
+            "website_url", "color", "icon", "is_premium", "logo", "banner",
+        ]
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 3}),
+            "about": forms.Textarea(attrs={"rows": 5}),
+        }
+
+    def save(self, commit=True):
+        previous = {}
+        if self.instance.pk:
+            row = Application.objects.filter(pk=self.instance.pk).values("logo", "banner").first() or {}
+            for key in ("logo", "banner"):
+                if not self.files.get(key) and row.get(key):
+                    previous[key] = row[key]
+        saved = super().save(commit=False)
+        for key, value in previous.items():
+            setattr(saved, key, value)
+        if commit:
+            saved.save()
+        return saved
+
+
+class AccountForm(Dressed, forms.Form):
+    username = forms.CharField(max_length=150, label="Identifiant")
+    first_name = forms.CharField(max_length=150, required=False, label="Prénom")
+    last_name = forms.CharField(max_length=150, required=False, label="Nom")
+    email = forms.EmailField(required=False, label="E-mail")
+    phone = forms.CharField(
+        max_length=32,
+        required=False,
+        label="WhatsApp",
+        widget=forms.TextInput(attrs={"placeholder": "074 12 34 56", "inputmode": "tel"}),
+    )
+    password = forms.CharField(
+        required=False,
+        label="Mot de passe",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    is_staff = forms.BooleanField(required=False, label="Membre de l'équipe")
+    is_active = forms.BooleanField(required=False, label="Compte actif")
+
+
+class SortForm(Dressed, forms.ModelForm):
+    image = PublicImageField(
+        label="Image",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+
+    class Meta:
+        model = CatalogueSort
+        fields = ["label", "key", "hint", "icon", "image", "order", "is_active"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["order"].required = False
+        self.fields["hint"].required = False
+
+    def clean_order(self):
+        return self.cleaned_data.get("order") or 0
+
+    def clean_key(self):
+        key = self.cleaned_data["key"]
+        taken = CatalogueSort.objects.filter(key=key)
+        if self.instance.pk:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise forms.ValidationError("Ce mode de tri est déjà utilisé.")
+        return key
+
+    def save(self, commit=True):
+        previous = ""
+        if self.instance.pk and not self.files.get("image"):
+            previous = CatalogueSort.objects.filter(pk=self.instance.pk).values_list("image", flat=True).first() or ""
+        saved = super().save(commit=False)
+        if previous:
+            saved.image = previous
+        if commit:
+            saved.save()
+        return saved
+
+
+class NoteForm(Dressed, forms.Form):
+    note = forms.CharField(label="Motif", required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class ManualPayForm(Dressed, forms.Form):
+    receipt = forms.CharField(label="Référence du reçu", max_length=160)
+    amount = forms.IntegerField(label="Montant reçu (FCFA)", min_value=1)
+    note = forms.CharField(label="Motif", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))

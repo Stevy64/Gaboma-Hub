@@ -1,0 +1,61 @@
+{% extends "console/base.html" %}
+{% block title %}Applications{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <p class="kicker">Catalogue</p>
+    <h1>Applications</h1>
+  </div>
+  <div class="row">
+    <span class="pill">{{ total }}</span>
+    {% if can_add_apps %}
+    <a class="act peach" href="{% url 'console:application_add' %}"><span>Ajouter</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></a>
+    <a class="act peach dock-add" href="{% url 'console:application_add' %}"><span>Ajouter</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></a>
+    {% endif %}
+  </div>
+</header>
+<details class="fold{% if q or status or pay %} is-open{% endif %}" open>
+  <summary><span>{% include "console/_icon.html" with name="search" %}Rechercher et filtrer</span></summary>
+<form class="filters" method="get">
+  <label class="sr" for="q-apps">Recherche</label>
+  <input id="q-apps" type="search" name="q" value="{{ q }}" placeholder="Nom, adresse ou créateur">
+  <label class="sr" for="status">État</label>
+  <select id="status" name="status">
+    <option value="">Tous les états</option>
+    {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <label class="sr" for="pay">Paiement</label>
+  <select id="pay" name="pay">
+    <option value="">Tous les paiements</option>
+    <option value="attente" {% if pay == "attente" %}selected{% endif %}>En attente</option>
+    <option value="jour" {% if pay == "jour" %}selected{% endif %}>À jour</option>
+    <option value="regler" {% if pay == "regler" %}selected{% endif %}>À régler</option>
+    <option value="offert" {% if pay == "offert" %}selected{% endif %}>Offert</option>
+  </select>
+  <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
+  {% if q or status or pay %}<a class="act violet compact" href="{% url 'console:applications' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
+</form>
+</details>
+{% if page.object_list %}
+<div class="table-wrap rows">
+  <table>
+    <caption class="sr">Liste des applications</caption>
+    <thead><tr><th>Application</th><th>État</th><th>Paiement</th><th>Déposant</th><th>Créée</th></tr></thead>
+    <tbody>
+      {% for app in page %}
+      <tr>
+        <td data-label="Application"><a class="entity" href="{% url 'console:application' app.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="grid" %}</span><span><strong>{{ app.name }}</strong><small>{{ app.category }}</small></span></a></td>
+        <td data-label="État"><span class="tag tag-{{ app.status }}">{{ app.get_status_display }}</span></td>
+        <td data-label="Paiement">{{ app.pay_label }}</td>
+        <td data-label="Déposant">{{ app.submitted_by|default:app.creator_name|default:"—" }}</td>
+        <td data-label="Créée">{{ app.created_at|date:"d/m/Y" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "console/_pager.html" %}
+{% else %}
+<p class="empty">Aucune application ne correspond à ces filtres.</p>
+{% endif %}
+{% endblock %}

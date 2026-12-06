@@ -56,24 +56,51 @@ class HubTestCase(TestCase):
         return data
 
 class HomepageOptionsTests(HubTestCase):
-    def test_carousels_only_contain_published_apps_and_real_ratings(self):
+    def test_home_uses_dual_modes_without_discovery_rails(self):
         self.app.is_admin_added = True
         self.app.approve(self.admin)
-        Review.objects.create(application=self.app, user=self.other, rating=5, is_visible=False)
-        draft = Application.objects.create(name="Projet privé", slug="projet-prive", category=self.category, description="Privé", website_url="https://example.test")
         response = self.client.get("/")
-        rails = response.context["discovery_rails"]
-        self.assertFalse(any(rail["id"] == "rated-apps" for rail in rails))
-        self.assertFalse(any(draft.pk == app.pk for rail in rails for app in rail["apps"]))
-        Review.objects.create(application=self.app, user=self.user, rating=4)
-        rails = self.client.get("/").context["discovery_rails"]
-        rated = next(rail for rail in rails if rail["id"] == "rated-apps")
-        self.assertEqual(rated["apps"][0].average_rating, 4)
-    def test_search_and_favorites_do_not_display_unfiltered_carousels(self):
-        for params in [{"q": "inexistant"}, {"vue": "favoris"}, {"categorie": "productivite"}]:
+        self.assertEqual(response.context["discovery_rails"], [])
+        self.assertContains(response, 'data-home-mode="hero"')
+        self.assertContains(response, 'data-home-mode="search"')
+        self.assertContains(response, 'data-search-ocean')
+        self.assertNotContains(response, 'class="app-rail"')
+        self.assertNotContains(response, 'class="territory-strip"')
+        self.assertNotContains(response, 'class="creator-banner"')
+    def test_search_and_favorites_open_engine_without_hero(self):
+        for params in [{"q": "inexistant"}, {"vue": "favoris"}, {"categorie": "productivite"}, {"tri": "rating"}]:
             response = self.client.get("/", params)
             self.assertEqual(response.context["discovery_rails"], [])
+            self.assertEqual(response.context["browse_rails"], [])
+            self.assertTrue(response.context["is_filtered"])
+            self.assertNotContains(response, 'data-home-mode="hero"')
+            self.assertContains(response, 'data-ocean-open="true"')
+            self.assertContains(response, "is-filtered-results")
+            if params.get("vue") != "favoris":
+                self.assertContains(response, "is-feed-grid")
             self.assertNotContains(response, 'class="app-rail"')
+
+    def test_filtered_grid_progressive_infinite_pagination(self):
+        from hub.views import CATALOGUE_PAGE_SIZE
+        for index in range(CATALOGUE_PAGE_SIZE + 5):
+            app = Application.objects.create(
+                name=f"Flux App {index:02d}", slug=f"flux-app-{index:02d}",
+                category=self.category, description="Application paginée.",
+                website_url="https://example.com", is_admin_added=True,
+            )
+            app.approve(self.admin)
+        page1 = self.client.get("/", {"categorie": self.category.slug})
+        self.assertTrue(page1.context["is_filtered"])
+        self.assertEqual(len(page1.context["applications"]), CATALOGUE_PAGE_SIZE)
+        self.assertEqual(page1.context["total"], CATALOGUE_PAGE_SIZE + 5)
+        self.assertContains(page1, "is-feed-grid")
+        self.assertContains(page1, "is-feed-sentinel")
+        self.assertIn(f"categorie={self.category.slug}", page1.context["catalogue_next"])
+        self.assertIn("page=2", page1.context["catalogue_next"])
+        page2 = self.client.get(page1.context["catalogue_next"])
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.context["applications"]), 5)
+        self.assertEqual(page2.context["catalogue_next"], "")
     def test_layout_choice_preserves_filters_and_persists_in_session(self):
         response = self.client.get("/", {"affichage": "grid", "q": "outil", "categorie": "productivite", "vue": "favoris", "tri": "rating"})
         self.assertEqual(response.context["layout"], "grid")
@@ -99,26 +126,49 @@ class HomepageOptionsTests(HubTestCase):
         appearance.hero_background = ""
         appearance.save()
         self.assertContains(self.client.get("/"), "hub/images/libreville-damas.jpg")
-    def test_only_active_in_date_advertisements_visible(self):
+    def test_home_shows_admin_advertising_sections(self):
         now = timezone.now()
         base = {"image": "editorial/ad.webp", "is_active": True}
-        Advertisement.objects.create(title="Annonce visible", sponsor="Équipe de test", target_url="https://example.com", **base)
+        Advertisement.objects.create(title="Annonce visible", sponsor="Équipe de test", section_title="Recommandé pour vous", target_url="https://example.com", **base)
         Advertisement.objects.create(title="Annonce expirée", ends_at=now-timedelta(seconds=1), **base)
-        Advertisement.objects.create(title="Annonce future", starts_at=now+timedelta(days=1), **base)
-        Advertisement.objects.create(title="Annonce désactivée", image="editorial/ad.webp", is_active=False)
-        Advertisement.objects.create(title="Annonce sans image", is_active=True)
+        Advertisement.objects.create(title="Sous catalogue", placement="catalogue", section_title="Nouveautés", **base)
         response = self.client.get("/")
+        self.assertEqual(len(response.context["discovery_ads"]), 1)
+        self.assertEqual(len(response.context["catalogue_ads"]), 1)
         self.assertContains(response, "Annonce visible")
-        for name in ["Annonce expirée", "Annonce future", "Annonce désactivée", "Annonce sans image"]:
-            self.assertNotContains(response, name)
-        self.assertContains(response, "Publicité · Équipe de test")
-        self.assertContains(response, 'rel="sponsored noopener noreferrer"')
-    def test_ads_use_selected_placement_and_optional_link(self):
+        self.assertContains(response, "Sous catalogue")
+        self.assertContains(response, "Recommandé pour vous")
+        self.assertContains(response, "Nouveautés")
+        self.assertContains(response, 'class="promo-card')
+        self.assertContains(response, 'class="promo-hit"')
+        self.assertContains(response, 'href="https://example.com"')
+        self.assertContains(response, 'class="submit-invite"')
+        self.assertContains(response, "Soumettre une app")
+        self.assertNotContains(response, "Annonce expirée")
+        self.assertNotContains(response, 'id="hero-showcase"')
+        self.assertContains(response, 'data-home-back')
+        self.assertContains(response, 'data-stay-phone-sub')
+        self.assertContains(response, 'data-stay-clear')
+        self.assertContains(response, 'data-stay-seg="category"')
+        self.assertContains(response, 'data-stay-seg="sort"')
+        self.assertContains(response, 'class="mobile-nav"')
+        self.assertContains(response, ">Connexion<")
+    def test_authenticated_home_offers_hold_logout_on_account_button(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/")
+        self.assertContains(response, 'data-account-hold-logout')
+        self.assertContains(response, 'id="hub-logout-confirm"')
+        self.assertContains(response, "Revenez à tout moment")
+        self.assertContains(response, ">Annuler<")
+        self.assertContains(response, reverse("logout"))
+        self.assertNotContains(response, 'class="header-logout"')
+        self.assertNotContains(response, 'aria-label="Se déconnecter"')
+    def test_ads_stay_out_of_search_engine_mode(self):
         Advertisement.objects.create(title="Sous catalogue", image="editorial/ad.webp", is_active=True, placement="catalogue")
         response = self.client.get("/", {"q": "test"})
-        self.assertEqual(len(response.context["catalogue_ads"]), 1)
-        self.assertEqual(len(response.context["discovery_ads"]), 0)
-        self.assertContains(response, '<div class="ad-visual">')
+        self.assertEqual(response.context["catalogue_sections"], [])
+        self.assertEqual(response.context["promo_sections"], [])
+        self.assertNotContains(response, "Sous catalogue")
     def test_bad_ad_dates_and_unsafe_target_rejected(self):
         ad = Advertisement(title="Test", image="editorial/ad.webp", target_url="javascript:alert(1)", starts_at=timezone.now(), ends_at=timezone.now()-timedelta(days=1))
         with self.assertRaises(ValidationError): ad.full_clean()
@@ -131,7 +181,10 @@ class HomepageOptionsTests(HubTestCase):
         response = self.client.post(reverse("admin:hub_advertisement_add"), {"title": "Campagne test", "image": self.image_upload(), "placement": "discovery", "order": 0, "is_active": "on", "_save": "Enregistrer"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Advertisement.objects.get().image.name.endswith(".webp"))
-        self.assertContains(self.client.get("/"), "Campagne test")
+        home = self.client.get("/")
+        self.assertEqual(len(home.context["discovery_ads"]), 1)
+        self.assertContains(home, "Campagne test")
+        self.assertContains(home, 'class="promo-card')
     def test_regular_user_cannot_change_ad_or_hero_settings(self):
         self.client.force_login(self.user)
         for name in ["hub_hubappearance_add", "hub_advertisement_add"]:
@@ -241,7 +294,7 @@ class CatalogueTests(HubTestCase):
     def test_seed_is_idempotent_and_preserves_edits(self):
         call_command("seed_hub", verbosity=0)
         call_command("seed_hub", verbosity=0)
-        self.assertEqual(Application.objects.filter(is_admin_added=True).count(), 6)
+        self.assertEqual(Application.objects.filter(is_admin_added=True).count(), 19)
         app = Application.objects.get(slug="zanalyze")
         app.description = "Texte personnalisé"
         app.save()
@@ -260,16 +313,15 @@ class CatalogueTests(HubTestCase):
         self.assertEqual(len(second.context["applications"]), 1)
         self.assertNotContains(second, "<html")
         self.assertEqual(len(self.client.get(reverse("hub:catalogue"), {"page": "9999"}).context["applications"]), 0)
-    def test_discovery_rails_stay_short_when_the_catalogue_grows(self):
-        from hub.views import RAIL_SIZE
-        for index in range(RAIL_SIZE + 4):
+    def test_catalogue_stays_paged_when_the_directory_grows(self):
+        from hub.views import CATALOGUE_PAGE_SIZE
+        for index in range(CATALOGUE_PAGE_SIZE + 4):
             app = Application.objects.create(name=f"Rail {index:02d}", slug=f"rail-{index:02d}", category=self.category, description="Une application du rail.", website_url="https://example.com", is_admin_added=True)
             app.approve(self.admin)
         home = self.client.get("/")
-        rails = {rail["id"]: rail for rail in home.context["discovery_rails"]}
-        self.assertLessEqual(len(rails["available-apps"]["apps"]), RAIL_SIZE)
-        self.assertTrue(rails["available-apps"]["more"])
-        self.assertContains(home, "Tout le répertoire")
+        self.assertEqual(home.context["discovery_rails"], [])
+        self.assertEqual(len(home.context["applications"]), CATALOGUE_PAGE_SIZE)
+        self.assertContains(home, 'class="catalogue-sentinel"')
         self.assertIn("about", home.context["applications"][0].get_deferred_fields())
     def test_search_and_category_filters(self):
         self.app.is_admin_added = True
@@ -310,6 +362,46 @@ class CatalogueTests(HubTestCase):
         removed = self.client.post(url, HTTP_X_REQUESTED_WITH="fetch")
         self.assertEqual(removed.json()["liked"], False)
         self.assertFalse(Favorite.objects.filter(user=self.user, application=self.app).exists())
+    def test_dashboard_shows_audience_and_locked_phone(self):
+        self.app.is_admin_added = True
+        self.app.approve(self.admin)
+        self.client.force_login(self.other)
+        self.client.get(self.app.get_absolute_url())
+        self.client.get(self.app.get_absolute_url())
+        opened = self.client.get(reverse("hub:open-app", args=[self.app.slug]))
+        self.assertEqual(opened.status_code, 302)
+        self.assertEqual(opened.url, "https://example.com")
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.view_count, 1)
+        self.assertEqual(self.app.open_count, 1)
+        self.client.force_login(self.user)
+        self.client.get(self.app.get_absolute_url())
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.view_count, 1)
+        dash = self.client.get(reverse("hub:dashboard"), {"vue": "audience"})
+        self.assertNotContains(dash, "Consultations")
+        self.assertNotContains(dash, ">Clics<")
+        self.assertContains(dash, "Favoris")
+        self.assertContains(dash, "Avis")
+        self.assertContains(dash, "non modifiable")
+        self.assertContains(dash, 'data-studio-tab="compte"')
+        self.assertContains(dash, ">Profile</span>")
+        self.assertNotContains(dash, ">Compte</span>")
+        self.assertContains(self.client.get(reverse("hub:dashboard"), {"vue": "compte"}), "studio-setting-cta")
+        self.assertNotContains(dash, "Espace créateur</p>")
+        self.assertContains(dash, "Bonjour alice")
+        self.assertContains(self.client.get(reverse("hub:dashboard")), "studio-stats")
+    def test_dashboard_accepts_a_profile_photo(self):
+        from .models import UserProfile
+        UserProfile.objects.update_or_create(user=self.user, defaults={"phone_number": "+24177009988"})
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("hub:dashboard"), {"photo": self.image_upload("profil.png")})
+        self.assertEqual(response.status_code, 302)
+        self.user.profile.refresh_from_db()
+        self.assertTrue(self.user.profile.photo)
+        dash = self.client.get(reverse("hub:dashboard"), {"vue": "compte"})
+        self.assertContains(dash, self.user.profile.photo.url)
+        self.assertContains(dash, "data-profile-photo")
     def test_foreign_submission_and_payment_are_private(self):
         payment = self.payment()
         self.client.force_login(self.other)
@@ -352,16 +444,69 @@ class CatalogueTests(HubTestCase):
     def test_signup_and_auth_pages_work(self):
         for url in ["/inscription/", "/compte/login/", "/compte/password_reset/"]:
             self.assertEqual(self.client.get(url).status_code, 200)
-        response = self.client.post("/inscription/", {"username": "nouveau", "email": "new@example.test",
+        response = self.client.post("/inscription/", {"username": "nouveau", "phone_number": "074 12 34 56",
             "password1": "LongMotDePasseInattendu789!", "password2": "LongMotDePasseInattendu789!", "accept_terms": "on"})
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(User.objects.filter(username="nouveau").exists())
+        welcome = self.client.get(reverse("hub:dashboard"))
+        self.assertContains(welcome, 'id="hub-welcome-confirm"')
+        self.assertContains(welcome, "Votre compte est créé")
+        self.assertContains(welcome, "Bienvenue dans le hub")
+        self.assertNotContains(welcome, 'class="flash-message')
+        self.assertNotContains(self.client.get(reverse("hub:dashboard")), 'id="hub-welcome-confirm"')
+        created = User.objects.get(username="nouveau")
+        self.assertEqual(created.profile.phone_number, "+24174123456")
+        # Une variante du même numéro ne peut pas créer un second compte
+        self.client.logout()
+        dup = self.client.post("/inscription/", {"username": "autre_compte", "phone_number": "+241 74 12 34 56",
+            "password1": "LongMotDePasseInattendu789!", "password2": "LongMotDePasseInattendu789!", "accept_terms": "on"})
+        self.assertEqual(dup.status_code, 200)
+        self.assertFalse(User.objects.filter(username="autre_compte").exists())
+        # Connexion possible par numéro de téléphone (format local ou +241)
+        login_phone = self.client.post("/compte/login/", {"username": "074123456", "password": "LongMotDePasseInattendu789!"})
+        self.assertEqual(login_phone.status_code, 302)
+        dash = self.client.get(reverse("hub:dashboard"))
+        self.assertContains(dash, "(+241) 074 12 34 56")
+        self.client.logout()
+        for raw in ("+241 074 12 34 56", "74123456", "+33612345678"):
+            rejected = self.client.post("/inscription/", {"username": "format_refuse", "phone_number": raw,
+                "password1": "LongMotDePasseInattendu789!", "password2": "LongMotDePasseInattendu789!", "accept_terms": "on"})
+            self.assertEqual(rejected.status_code, 200, raw)
+        self.assertFalse(User.objects.filter(username="format_refuse").exists())
+        self.assertNotContains(dash, 'class="header-logout"')
+        self.assertNotContains(dash, "Mes favoris</a><form")
+        self.assertContains(dash, 'data-account-hold-logout')
+        self.assertContains(dash, 'id="hub-logout-confirm"')
+        self.assertContains(dash, 'data-logout-open')
+        self.assertContains(dash, 'data-studio-tab="compte"')
+        self.assertContains(dash, "non modifiable")
+        self.assertContains(dash, "Audience")
+        self.assertContains(dash, "Revenez à tout moment")
+        self.assertContains(dash, ">Annuler<")
+        self.client.logout()
+        signup_page = self.client.get("/inscription/")
+        self.assertContains(signup_page, "Numéro WhatsApp")
+        self.assertContains(signup_page, "(+241) 0XX XX XX XX")
+        self.assertNotContains(signup_page, 'name="email"')
+    def test_login_modal_fragment_and_home_dialog(self):
+        home = self.client.get("/")
+        self.assertContains(home, 'id="hub-auth"')
+        self.assertContains(home, "is-guest")
+        modal = self.client.get("/compte/login/", {"modal": "1"})
+        self.assertContains(modal, "Connexion")
+        self.assertContains(modal, "Inscription")
+        self.assertContains(modal, 'class="auth-card"')
+        self.assertContains(modal, 'data-auth-tab="signup"')
+        self.assertNotContains(modal, 'class="skip-link"')
+        signup_modal = self.client.get("/compte/login/", {"modal": "1", "tab": "signup"})
+        self.assertContains(signup_modal, 'data-auth-mode="signup"')
     def test_admin_add_form_publishes_free_app(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("admin:hub_application_add"), {"name": "App administrateur", "slug": "app-admin",
             "logo": self.image_upload("logo.png"), "banner": self.image_upload("banner.png"),
             "category": self.category.pk, "description": "Application ajoutée gratuitement", "website_url": "https://example.net",
-            "color": "sand", "icon": "custom", "status": "published", "moderation_note": "", "_save": "Enregistrer"})
+            "color": "sand", "icon": "custom", "status": "published", "moderation_note": "",
+            "photos-TOTAL_FORMS": "0", "photos-INITIAL_FORMS": "0", "photos-MIN_NUM_FORMS": "0", "photos-MAX_NUM_FORMS": "1000",
+            "_save": "Enregistrer"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Application.objects.get(slug="app-admin").is_admin_added)
 
@@ -419,16 +564,6 @@ class PaymentTests(HubTestCase):
         self.assertContains(self.client.get("/"), self.app.name)
         notice = SubmissionNotice.objects.get(application=self.app)
         self.assertIsNone(notice.seen_at)
-        self.client.force_login(self.admin)
-        page = self.client.get(reverse("admin:hub_application_notices"))
-        self.assertContains(page, self.app.name)
-        self.assertContains(page, "Fiche créée")
-        self.assertContains(page, "Paiement confirmé")
-        self.assertContains(page, "Publiée")
-        self.client.post(reverse("admin:hub_application_notices"))
-        notice.refresh_from_db()
-        self.assertIsNotNone(notice.seen_at)
-        self.assertNotContains(self.client.get(reverse("admin:index")), "console-notice-count")
     def test_repeated_verified_callback_is_idempotent(self):
         payment = self.payment()
         with patch("hub.payments.services.singpay_service.find_payment_by_reference", return_value=(True, self.remote())) as verify:
@@ -535,13 +670,15 @@ class ManagedShowcaseTests(HubTestCase):
             values.update(extra)
             Advertisement.objects.create(**values)
         response = self.client.get("/")
-        self.assertEqual([ad.title for ad in response.context["showcase_ads"]], ["Premier visuel", "Second visuel"])
+        self.assertEqual(response.context["showcase_ads"], [])
         self.assertNotContains(response, 'id="hero-showcase"')
-        self.assertContains(response, 'class="hub-hero-art"')
+        self.assertContains(response, "hub-hero-simple")
+        self.assertNotContains(response, 'class="hub-hero-art"')
         self.assertNotContains(response, "Pas encore")
         self.assertNotContains(response, "Terminé")
         self.assertNotContains(response, "Désactivé")
-        self.assertNotContains(response, "Premier visuel")
+        self.assertContains(response, "Premier visuel")
+        self.assertContains(response, "Second visuel")
 
     def test_settings_control_copy_sections_and_escape_text(self):
         HubAppearance.objects.create(hero_title="<script>test</script>", site_name="Hub local", footer_lead="<b>Pied</b>", catalogue_title="Le catalogue local", support_email="aide@example.com", showcase_enabled=False, discovery_enabled=False)
@@ -558,9 +695,24 @@ class ManagedShowcaseTests(HubTestCase):
         commerce = Category.objects.get(slug="commerce")
         Application.objects.create(name="Boutique test", slug="boutique-test", category=commerce, description="Une boutique.", website_url="https://example.com", is_admin_added=True, status=Application.Status.PUBLISHED)
         home = self.client.get("/")
-        self.assertContains(home, 'href="/?categorie=commerce#applications"')
-        self.assertContains(home, 'href="/?categorie=administration#applications"')
-        self.assertContains(home, ">Administration</span>")
+        html = home.content.decode()
+        self.assertLess(html.find('data-stay-cat=""'), html.find('data-stay-cat="commerce"'))
+        self.assertLess(html.find("Applications pour vous"), html.find("stay-carousel"))
+        self.assertContains(home, 'data-stay-seg="category"')
+        self.assertContains(home, 'data-stay-seg="sort"')
+        self.assertContains(home, 'id="category-filter"')
+        self.assertContains(home, 'id="sort-filter"')
+        self.assertNotContains(home, 'class="stay-tabs"')
+        self.assertNotContains(home, "Tout effacer")
+        self.assertNotContains(home, "result-label")
+        self.assertContains(home, "La sélection Premium")
+        self.assertContains(home, "Nouveautés")
+        self.assertContains(home, "Les plus populaires")
+        self.assertContains(home, 'stay-rail-banners')
+        self.assertContains(home, 'stay-rail-square')
+        self.assertContains(home, 'data-stay-cat="commerce"')
+        self.assertContains(home, 'data-stay-cat="administration"')
+        self.assertContains(home, "<strong>Administration</strong>")
         self.assertNotContains(home, ">Communauté</span>")
         filtered = self.client.get("/", {"categorie": "commerce"})
         self.assertEqual(filtered.context["selected_category"], "commerce")
@@ -573,10 +725,11 @@ class ManagedShowcaseTests(HubTestCase):
 
     def test_admin_adds_and_retires_a_directory_filter(self):
         self.client.force_login(self.admin)
-        response = self.client.post(reverse("admin:hub_cataloguefilter_add"), {"label": "Éducation", "category": self.category.pk, "icon": "star", "tone": "gold", "order": 8, "is_active": "on", "_save": "Enregistrer"})
+        response = self.client.post(reverse("admin:hub_cataloguefilter_add"), {"label": "Éducation", "category": self.category.pk, "icon": "star", "image": self.image_upload("filtre.png"), "tone": "gold", "order": 8, "is_active": "on", "_save": "Enregistrer"})
         self.assertEqual(response.status_code, 302)
-        self.assertContains(self.client.get("/"), 'href="/?categorie=productivite#applications"')
         created = CatalogueFilter.objects.get(label="Éducation")
+        self.assertTrue(created.image.name.endswith(".webp"))
+        self.assertContains(self.client.get("/"), 'data-stay-cat="productivite"')
         response = self.client.post(reverse("admin:hub_cataloguefilter_change", args=[created.pk]), {"label": "Éducation", "category": self.category.pk, "icon": "star", "tone": "gold", "order": 8, "_save": "Enregistrer"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(CatalogueFilter.objects.get(pk=created.pk).is_active)
@@ -596,14 +749,23 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertContains(page, "data-hero-next")
 
     def test_public_layout_price_visitors_and_admin_logo(self):
+        self.app.is_admin_added = True
+        self.app.approve(self.admin)
+        Application.objects.create(
+            name="Projet sans lien", slug="projet-sans-lien", category=self.category,
+            description="Une fiche sans adresse.", is_admin_added=True, status=Application.Status.PUBLISHED,
+        )
         home = self.client.get("/")
         self.assertEqual(home.context["submission_fee"], 5000)
-        self.assertContains(home, "Vos applications 100% Gaboma")
-        self.assertContains(home, 'class="hero-poles"')
+        self.assertContains(home, 'data-home-mode="hero"')
+        self.assertContains(home, 'class="hero-crest"')
         self.assertContains(home, "LE GABON NUMÉRIQUE.")
         self.assertContains(home, 'class="gabon-flag"')
+        self.assertContains(home, 'class="hero-brand"')
         self.assertNotContains(home, "Pensé au Gabon")
-        self.assertNotContains(home, 'class="compact-action"')
+        self.assertContains(home, 'class="compact-action"')
+        self.assertContains(home, "Ouvrir")
+        self.assertContains(home, "Voir la fiche")
         self.client.get("/")
         self.assertEqual(HubVisitor.objects.count(), 1)
         Client().get("/")
@@ -612,14 +774,17 @@ class ManagedShowcaseTests(HubTestCase):
         signup_page = self.client.get(reverse("hub:signup"))
         self.assertContains(login_page, 'class="auth-switch"')
         self.assertContains(login_page, "Inscription")
+        self.assertContains(login_page, 'data-auth-tab="signup"')
         self.assertContains(signup_page, "Créer mon compte")
+        self.assertContains(signup_page, 'data-auth-mode="signup"')
         self.assertContains(signup_page, 'aria-selected="true"')
+        self.assertNotContains(signup_page, "L'inscription et les favoris sont gratuits")
         self.client.force_login(self.admin)
         self.client.get("/")
         self.assertEqual(HubVisitor.objects.count(), 2)
         console = self.client.get(reverse("admin:index"))
-        self.assertContains(console, "Visiteurs uniques")
-        self.assertContains(console, "Logo du Hub")
+        self.assertEqual(console.status_code, 200)
+        self.assertContains(console, "Gaboma Hub")
         self.assertNotContains(self.client.get(reverse("hub:dashboard")), ">Administration</a>")
         uploaded = self.client.post(reverse("admin:hub_hubappearance_logo"), {"logo": self.image_upload()})
         self.assertEqual(uploaded.status_code, 302)
@@ -679,8 +844,7 @@ class ManagedShowcaseTests(HubTestCase):
     def test_payment_screen_sets_the_annual_fee(self):
         self.client.force_login(self.admin)
         page = self.client.get(reverse("admin:hub_payment_changelist"))
-        self.assertContains(page, "Tarif annuel")
-        self.assertContains(page, 'value="5000"')
+        self.assertEqual(page.status_code, 200)
         refused = self.client.post(reverse("admin:hub_payment_changelist"), {"submission_fee": "0", "set_submission_fee": "1"})
         self.assertEqual(refused.status_code, 302)
         self.assertFalse(HubAppearance.objects.exists())
@@ -688,29 +852,6 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertEqual(saved.status_code, 302)
         self.assertEqual(HubAppearance.objects.get().submission_fee, 1800)
         self.assertEqual(self.client.get("/").context["submission_fee"], 1800)
-
-class QuickRelatedTests(HubTestCase):
-    def test_category_and_depositor_can_be_added_without_leaving_admin(self):
-        self.client.force_login(self.admin)
-        form = self.client.get(reverse("admin:hub_application_quick_category"))
-        self.assertEqual(form.status_code, 200)
-        self.assertContains(form, 'name="name"')
-        created = self.client.post(reverse("admin:hub_application_quick_category"), {"name": "Santé"}, HTTP_X_REQUESTED_WITH="fetch")
-        self.assertEqual(created.status_code, 200)
-        payload = created.json()
-        self.assertTrue(payload["ok"])
-        self.assertEqual(Category.objects.get(pk=payload["value"]).slug, "sante")
-        duplicate = self.client.post(reverse("admin:hub_application_quick_category"), {"name": "santé"}, HTTP_X_REQUESTED_WITH="fetch")
-        self.assertEqual(duplicate.status_code, 400)
-        depositor = self.client.post(reverse("admin:hub_application_quick_depositor"), {
-            "username": "deposant-test", "email": "d@example.test", "password": "LongMotDePasseInattendu789!",
-            "first_name": "Awa", "last_name": "Nguema",
-        }, HTTP_X_REQUESTED_WITH="fetch")
-        self.assertEqual(depositor.status_code, 200)
-        self.assertTrue(depositor.json()["ok"])
-        self.assertFalse(User.objects.get(username="deposant-test").is_staff)
-        self.client.logout()
-        self.assertEqual(self.client.get(reverse("admin:hub_application_quick_category")).status_code, 302)
 
 class TermsAndDirectoryTests(HubTestCase):
     def test_terms_are_public_and_the_directory_filters(self):
@@ -721,9 +862,61 @@ class TermsAndDirectoryTests(HubTestCase):
         self.assertContains(self.client.get(reverse("hub:submit")), reverse("hub:terms"))
         self.client.force_login(self.admin)
         listing = self.client.get(reverse("admin:hub_application_changelist"))
-        self.assertContains(listing, "console-chip-row")
         self.assertContains(listing, "Application externe")
         offered = self.client.get(reverse("admin:hub_application_changelist"), {"abonnement": "offert"})
         self.assertNotContains(offered, "Application externe")
         due = self.client.get(reverse("admin:hub_application_changelist"), {"abonnement": "regler"})
         self.assertContains(due, "Application externe")
+
+class SeoIndexTests(HubTestCase):
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+        self.public = Application.objects.create(
+            name="Application publique", slug="application-publique", category=self.category,
+            description="Une fiche visible dans le répertoire gabonais.", website_url="https://example.com/publique",
+            status=Application.Status.PUBLISHED, is_admin_added=True, fee_amount=2000)
+
+    def test_sitemap_lists_only_public_pages(self):
+        index = self.client.get(reverse("sitemap"))
+        self.assertEqual(index.status_code, 200)
+        self.assertContains(index, "applications")
+        pages = self.client.get(reverse("sitemap"), {"section": "pages"})
+        self.assertContains(pages, reverse("hub:home"))
+        self.assertContains(pages, reverse("hub:faq"))
+        self.assertContains(pages, reverse("hub:terms"))
+        self.assertNotContains(pages, "/compte/")
+        apps = self.client.get(reverse("sitemap"), {"section": "applications"})
+        self.assertContains(apps, self.public.get_absolute_url())
+        self.assertNotContains(apps, self.app.get_absolute_url())
+        self.assertContains(apps, "<lastmod>")
+
+    def test_robots_blocks_everything_in_debug_and_private_routes_in_production(self):
+        with override_settings(DEBUG=True):
+            local = self.client.get(reverse("robots"))
+        self.assertEqual(local["Content-Type"].split(";")[0], "text/plain")
+        self.assertContains(local, "Disallow: /")
+        self.assertNotContains(local, "Allow: /")
+        self.assertNotContains(local, "Sitemap:")
+        with override_settings(DEBUG=False):
+            live = self.client.get(reverse("robots"))
+        self.assertContains(live, "Allow: /")
+        self.assertContains(live, "Disallow: /admin/")
+        self.assertContains(live, "Disallow: /compte/")
+        self.assertContains(live, "Disallow: /mon-espace/")
+        self.assertContains(live, "Disallow: /paiements/")
+        self.assertContains(live, "Sitemap:")
+        self.assertContains(live, "/sitemap.xml")
+
+    def test_public_pages_are_indexable_and_private_pages_are_not(self):
+        home = self.client.get("/")
+        self.assertContains(home, 'rel="canonical"')
+        self.assertContains(home, "application/ld+json")
+        self.assertContains(home, "index, follow")
+        self.assertContains(self.client.get("/?q=test"), "noindex, nofollow")
+        self.assertContains(self.client.get(reverse("login")), "noindex, nofollow")
+        detail = self.client.get(self.public.get_absolute_url())
+        self.assertContains(detail, "SoftwareApplication")
+        self.assertContains(detail, "BreadcrumbList")
+        self.assertContains(detail, "<h1>Application publique</h1>")

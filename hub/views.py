@@ -8,7 +8,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.db.models import Q, Avg, Count
+from django.db.models import Q, Avg, Count, F
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,18 +18,19 @@ from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
-from .forms import ApplicationForm, SignupForm, ReviewForm
-from .models import Application, Category, Favorite, Payment, PaymentEvent, Review, HubAppearance, Advertisement
+from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
+from .models import Application, CatalogueSort, Category, Favorite, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_checkout, verify_payment
+from .seo import page_metadata
 from .visitors import visitor_stats, set_visitor_cookie
 from .payments.singpay import singpay_service
 
-CATALOGUE_PAGE_SIZE = 24
+CATALOGUE_PAGE_SIZE = 12
 RAIL_SIZE = 12
 LIST_DEFER = ("about", "moderation_note")
 
 def published_apps():
-    return Application.objects.filter(status=Application.Status.PUBLISHED).select_related("category").defer(*LIST_DEFER)
+    return Application.objects.filter(status=Application.Status.PUBLISHED).select_related("category").prefetch_related("photos").defer(*LIST_DEFER)
 
 def with_card_stats(apps):
     visible = Q(reviews__is_visible=True)
@@ -41,7 +42,9 @@ def catalogue_filters(request, apps):
     query = request.GET.get("q", "").strip()[:120]
     category = request.GET.get("categorie", "")[:60]
     favorites_only = request.GET.get("vue") == "favoris"
-    sort = "rating" if request.GET.get("tri") == "rating" else "recent"
+    requested = (request.GET.get("tri") or "recent")[:20]
+    allowed = set(CatalogueSort.active().values_list("key", flat=True)) or {"recent", "rating"}
+    sort = requested if requested in allowed else "recent"
     if query:
         apps = apps.filter(Q(name__icontains=query) | Q(description__icontains=query) | Q(category__name__icontains=query))
     if category:
@@ -66,12 +69,77 @@ def catalogue_window(apps, request, sort):
         ordered = with_card_stats(apps).order_by("-average_rating", "-review_count", "name", "pk")
         window = list(ordered[start:stop])
         return window[:CATALOGUE_PAGE_SIZE], len(window) > CATALOGUE_PAGE_SIZE, number
+    if sort == "name":
+        ids = list(apps.order_by("name", "pk").values_list("pk", flat=True)[start:stop])
+        has_next = len(ids) > CATALOGUE_PAGE_SIZE
+        ids = ids[:CATALOGUE_PAGE_SIZE]
+        rows = with_card_stats(published_apps().filter(pk__in=ids)) if ids else []
+        by_id = {app.pk: app for app in rows}
+        return [by_id[pk] for pk in ids if pk in by_id], has_next, number
+    if sort == "popular":
+        ordered = with_card_stats(apps).annotate(hearts=Count("favorite")).order_by("-hearts", "-view_count", "-open_count", "name", "pk")
+        window = list(ordered[start:stop])
+        return window[:CATALOGUE_PAGE_SIZE], len(window) > CATALOGUE_PAGE_SIZE, number
     ids = list(apps.order_by("-created_at", "pk").values_list("pk", flat=True)[start:stop])
     has_next = len(ids) > CATALOGUE_PAGE_SIZE
     ids = ids[:CATALOGUE_PAGE_SIZE]
     rows = with_card_stats(published_apps().filter(pk__in=ids)) if ids else []
     by_id = {app.pk: app for app in rows}
     return [by_id[pk] for pk in ids if pk in by_id], has_next, number
+
+def ad_sections(ads):
+    groups = []
+    index = {}
+    for ad in ads:
+        key = (ad.rail_title, ad.rail_layout)
+        if key not in index:
+            slug = slugify(ad.rail_title) or ad.rail_layout
+            index[key] = {"title": ad.rail_title, "layout": ad.rail_layout, "slug": f"{slug}-{len(groups)+1}", "ads": []}
+            groups.append(index[key])
+        index[key]["ads"].append(ad)
+    return groups
+
+def _rail_from_ids(title, slug, ids):
+    if not ids:
+        return None
+    rows = with_card_stats(published_apps().filter(pk__in=ids))
+    by_id = {app.pk: app for app in rows}
+    apps = [by_id[pk] for pk in ids if pk in by_id]
+    if not apps:
+        return None
+    return {"title": title, "slug": slug, "apps": apps, "layout": "banners" if slug == "premium" else "square"}
+
+def editorial_rails(limit=8):
+    """Rails de base de l'accueil, dédupliqués en tête pour éviter la répétition."""
+    base = published_apps()
+    premium_ids = list(base.filter(is_premium=True).order_by("-updated_at", "pk").values_list("pk", flat=True)[:limit])
+    if not premium_ids:
+        premium_ids = list(base.exclude(website_url="").order_by("-created_at", "pk").values_list("pk", flat=True)[:limit])
+    new_fresh = list(base.exclude(pk__in=premium_ids).order_by("-created_at", "pk").values_list("pk", flat=True)[:limit])
+    if len(new_fresh) < min(4, limit):
+        extra = [pk for pk in base.order_by("-created_at", "pk").values_list("pk", flat=True)[:limit] if pk not in new_fresh]
+        new_ids = (new_fresh + extra)[:limit]
+    else:
+        new_ids = new_fresh
+    popular_qs = with_card_stats(base).annotate(hearts=Count("favorite")).order_by(
+        F("average_rating").desc(nulls_last=True), "-review_count", "-hearts", "name", "pk"
+    )
+    popular_fresh = list(popular_qs.exclude(pk__in=new_ids[:4]).values_list("pk", flat=True)[:limit])
+    if len(popular_fresh) < min(4, limit):
+        extra = [pk for pk in popular_qs.values_list("pk", flat=True)[:limit] if pk not in popular_fresh]
+        popular_ids = (popular_fresh + extra)[:limit]
+    else:
+        popular_ids = popular_fresh
+    rails = []
+    for title, slug, ids in (
+        ("La sélection Premium", "premium", premium_ids),
+        ("Nouveautés", "nouveautes", new_ids),
+        ("Les plus populaires", "populaires", popular_ids),
+    ):
+        rail = _rail_from_ids(title, slug, ids)
+        if rail:
+            rails.append(rail)
+    return rails
 
 def favorite_ids_for(user, applications):
     if not user.is_authenticated:
@@ -134,9 +202,16 @@ def home(request):
     available_count = Application.objects.filter(status=Application.Status.PUBLISHED).exclude(website_url="").count()
     appearance = request.hub_appearance = HubAppearance.current()
     apps, query, category, favorites_only, sort = catalogue_filters(request, published_apps())
-    spotlight, discovery_rails = [], []
-    if not query and not category and not favorites_only and appearance.discovery_enabled:
-        discovery_rails, spotlight = discovery_rails_for(appearance)
+    discovery_rails, spotlight = [], []
+    is_filtered = bool(query or category or favorites_only or "tri" in request.GET or "q" in request.GET or "categorie" in request.GET)
+    browsing = not is_filtered
+    categories = list(Category.objects.all())
+    selected_category_name = next((cat.name for cat in categories if cat.slug == category), "")
+    live_ads = list(Advertisement.live())
+    discovery_ads = [ad for ad in live_ads if ad.placement in {Advertisement.Placement.DISCOVERY, Advertisement.Placement.HERO}]
+    catalogue_ads = [ad for ad in live_ads if ad.placement == Advertisement.Placement.CATALOGUE]
+    promo_sections = ad_sections(discovery_ads) if browsing else []
+    catalogue_sections = ad_sections(catalogue_ads) if browsing else []
     layout = request.GET.get("affichage")
     if layout in {"grid", "list"}:
         request.session["catalogue_layout"] = layout
@@ -147,20 +222,18 @@ def home(request):
         params = request.GET.copy()
         params["affichage"] = mode
         layout_urls[mode] = f"?{params.urlencode()}#applications"
-    now = timezone.now()
-    ads = list(Advertisement.objects.filter(is_active=True).exclude(image="").filter(
-        Q(starts_at__isnull=True) | Q(starts_at__lte=now)).filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now)))
     applications, has_next, number = catalogue_window(apps, request, sort)
     catalogue_page = CataloguePage(number, has_next)
     next_number = catalogue_page.next_page_number() if has_next else None
-    shown = [app for rail in discovery_rails for app in rail["apps"]] + applications
-    response = render(request, "hub/home.html", {"visitor_count": visitor_count, "available_count": available_count,"applications": applications, "catalogue_page": catalogue_page, "catalogue_next": catalogue_url(request, next_number, fragment=True) if next_number else "", "catalogue_more": catalogue_url(request, next_number) if next_number else "", "total": apps.count(), "favorite_ids": favorite_ids_for(request.user, shown),
-        "query": query, "selected_category": category, "favorites_only": favorites_only, "categories": Category.objects.all(), "spotlight": spotlight, "sort": sort,
+    browse_rails = editorial_rails() if browsing else []
+    rail_apps = [app for rail in browse_rails for app in rail["apps"]]
+    response = render(request, "hub/home.html", {"visitor_count": visitor_count, "available_count": available_count,"applications": applications, "catalogue_page": catalogue_page, "catalogue_next": catalogue_url(request, next_number, fragment=True) if next_number else "", "catalogue_more": catalogue_url(request, next_number) if next_number else "", "total": apps.count(), "favorite_ids": favorite_ids_for(request.user, [*applications, *rail_apps]), "browse_rails": browse_rails,
+        "is_filtered": is_filtered, "selected_category_name": selected_category_name,
+        "query": query, "selected_category": category, "favorites_only": favorites_only, "categories": categories, "spotlight": spotlight, "sort": sort,
         "layout": layout, "layout_urls": layout_urls, "appearance": appearance, "discovery_rails": discovery_rails,
         "hero_slides": list(appearance.slides.filter(is_active=True)) if appearance.pk else [],
-        "showcase_ads": [ad for ad in ads if ad.placement == Advertisement.Placement.HERO],
-        "discovery_ads": [ad for ad in ads if ad.placement == Advertisement.Placement.DISCOVERY],
-        "catalogue_ads": [ad for ad in ads if ad.placement == Advertisement.Placement.CATALOGUE]})
+        "showcase_ads": [], "discovery_ads": discovery_ads, "catalogue_ads": catalogue_ads,
+        "promo_sections": promo_sections, "catalogue_sections": catalogue_sections})
     return set_visitor_cookie(response, visitor_token)
 
 @require_GET
@@ -180,10 +253,35 @@ def terms(request):
 def faq(request):
     return render(request, "hub/faq.html")
 
+def _is_app_owner(request, app):
+    return request.user.is_authenticated and app.submitted_by_id == request.user.id
+
+def _record_app_view(request, app):
+    if _is_app_owner(request, app):
+        return
+    seen = request.session.get("hub_seen_apps") or []
+    key = str(app.pk)
+    if key in seen:
+        return
+    Application.objects.filter(pk=app.pk).update(view_count=F("view_count") + 1)
+    seen = (seen + [key])[-80:]
+    request.session["hub_seen_apps"] = seen
+    app.view_count = (app.view_count or 0) + 1
+
 @require_GET
 def detail(request, slug):
     app = get_object_or_404(Application.objects.select_related("category"), slug=slug, status=Application.Status.PUBLISHED)
+    _record_app_view(request, app)
     return render(request, "hub/detail.html", detail_context(request, app))
+
+@require_GET
+def open_application(request, slug):
+    app = get_object_or_404(Application, slug=slug, status=Application.Status.PUBLISHED)
+    if not app.website_url:
+        return redirect(app.get_absolute_url())
+    if not _is_app_owner(request, app):
+        Application.objects.filter(pk=app.pk).update(open_count=F("open_count") + 1)
+    return redirect(app.website_url)
 
 def detail_context(request, app, review_form=None):
     favorite = request.user.is_authenticated and Favorite.objects.filter(user=request.user, application=app).exists()
@@ -192,7 +290,8 @@ def detail_context(request, app, review_form=None):
     distribution = {row["rating"]: row["count"] for row in reviews.order_by().values("rating").annotate(count=Count("id"))}
     bars = [{"rating": i, "count": distribution.get(i, 0), "percent": round(distribution.get(i, 0) * 100 / (stats["count"] or 1))} for i in range(5, 0, -1)]
     own_review = app.reviews.filter(user=request.user).first() if request.user.is_authenticated else None
-    return {"application": app, "is_favorite": favorite,
+    appearance = getattr(request, "hub_appearance", None) or HubAppearance.current()
+    return {"application": app, "is_favorite": favorite, **page_metadata(request, appearance, app),
         "review_stats": stats, "review_bars": bars, "review_page": Paginator(reviews, 10).get_page(request.GET.get("page")),
         "own_review": own_review, "review_form": review_form if review_form is not None else ReviewForm(instance=own_review)}
 
@@ -233,20 +332,28 @@ def toggle_favorite(request, public_id):
     return redirect(next_url)
 
 def prepare_auth_forms(login_form, signup_form):
-    login_form.fields["username"].widget.attrs.setdefault("placeholder", "Nom d'utilisateur")
+    login_form.auto_id = "id_login_%s"
+    signup_form.auto_id = "id_signup_%s"
+    login_form.fields["username"].label = "Nom d'utilisateur ou téléphone"
+    login_form.fields["username"].widget.attrs["placeholder"] = "Nom ou 074 12 34 56"
     login_form.fields["password"].widget.attrs.setdefault("placeholder", "Mot de passe")
     signup_form.fields["username"].widget.attrs.setdefault("placeholder", "Nom d'utilisateur")
-    signup_form.fields["email"].widget.attrs.setdefault("placeholder", "vous@email.com")
-    signup_form.fields["password1"].widget.attrs.setdefault("placeholder", "8 caractères minimum")
-    signup_form.fields["password2"].widget.attrs.setdefault("placeholder", "Répéter le mot de passe")
+    signup_form.fields["phone_number"].widget.attrs.setdefault("placeholder", "074 12 34 56")
+    signup_form.fields["password1"].widget.attrs.setdefault("placeholder", "Mot de passe")
+    signup_form.fields["password2"].widget.attrs.setdefault("placeholder", "Confirmer")
     return login_form, signup_form
 
 class HubLoginView(LoginView):
     template_name = "registration/login.html"
 
+    def get_template_names(self):
+        if self.request.GET.get("modal") == "1":
+            return ["registration/login_modal.html"]
+        return [self.template_name]
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["auth_mode"] = "login"
+        context["auth_mode"] = "signup" if self.request.GET.get("tab") == "signup" else "login"
         context["login_form"], context["signup_form"] = prepare_auth_forms(context["form"], SignupForm())
         return context
 
@@ -255,21 +362,55 @@ def signup(request):
     form = SignupForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        login(request, user)
-        messages.success(request, "Votre compte est créé. Bienvenue dans le hub !")
+        login(request, user, backend="hub.auth_backends.PhoneOrUsernameBackend")
+        request.session["hub_welcome"] = True
         return redirect("hub:dashboard")
     login_form, signup_form = prepare_auth_forms(AuthenticationForm(request), form)
     return render(request, "registration/signup.html", {"auth_mode": "signup", "login_form": login_form, "signup_form": signup_form})
 
 @login_required
-@require_GET
 def dashboard(request):
-    apps = Application.objects.filter(submitted_by=request.user).select_related("category").prefetch_related("payments").order_by("-created_at")
-    return render(request, "hub/dashboard.html", {"applications": apps})
+    profile = UserProfile.objects.filter(user=request.user).first()
+    photo_form = ProfilePhotoForm(instance=profile) if profile else None
+    tab = request.GET.get("vue") if request.GET.get("vue") in {"apps", "audience", "compte"} else "apps"
+    if request.method == "POST":
+        tab = "compte"
+        if profile:
+            photo_form = ProfilePhotoForm(request.POST, request.FILES, instance=profile)
+            if photo_form.is_valid():
+                photo_form.save()
+                return redirect(f"{reverse('hub:dashboard')}?vue=compte")
+    apps = list(
+        Application.objects.filter(submitted_by=request.user)
+        .select_related("category")
+        .prefetch_related("payments")
+        .annotate(
+            like_count=Count("favorite", distinct=True),
+            review_total=Count("reviews", filter=Q(reviews__is_visible=True), distinct=True),
+            rating_avg=Avg("reviews__rating", filter=Q(reviews__is_visible=True)),
+        )
+        .order_by("-created_at")
+    )
+    published = [app for app in apps if app.status == Application.Status.PUBLISHED]
+    audience = {
+        "likes": sum(getattr(app, "like_count", 0) or 0 for app in published),
+        "reviews": sum(getattr(app, "review_total", 0) or 0 for app in published),
+        "published": len(published),
+    }
+    show_welcome = bool(request.session.pop("hub_welcome", False))
+    return render(request, "hub/dashboard.html", {
+        "applications": apps,
+        "published_apps": published,
+        "audience": audience,
+        "studio_tab": tab,
+        "show_welcome": show_welcome,
+        "photo_form": photo_form,
+    })
 
 @login_required
 def submit_application(request):
-    if request.user.is_staff: return redirect("admin:hub_application_add")
+    if request.user.is_staff:
+        return redirect("console:application_add")
     form = ApplicationForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         app = form.save(commit=False)

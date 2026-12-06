@@ -1,0 +1,24 @@
+{% load hub_tags %}
+<section class="stay-carousel promo-section promo-layout-{{ section.layout }}" data-stay-rail aria-labelledby="promo-{{ section.slug }}">
+  <div class="stay-rail-head"><h3 id="promo-{{ section.slug }}">{{ section.title }}</h3><div class="stay-rail-nav"><button type="button" data-stay-dir="-1" aria-label="{{ section.title }}, précédents">{% ui_icon 'chevron-left' %}</button><button type="button" data-stay-dir="1" aria-label="{{ section.title }}, suivants">{% ui_icon 'chevron-right' %}</button></div></div>
+  <div class="stay-rail promo-rail">
+    {% for ad in section.ads %}
+    <article class="promo-card promo-{{ section.layout }}{% if ad.target_url %} is-linked{% endif %}">
+      {% if ad.target_url %}<a class="promo-hit" href="{{ ad.target_url }}" target="_blank" rel="sponsored noopener noreferrer">{% endif %}
+        <span class="promo-media">
+          {% if ad.video %}
+          <video {% if ad.image %}poster="{{ ad.image.url }}"{% endif %} src="{{ ad.video.url }}" muted loop playsinline autoplay preload="metadata"></video>
+          {% elif ad.image %}
+          <img src="{{ ad.image.url }}" alt="" loading="lazy" decoding="async">
+          {% endif %}
+          {% if ad.video %}<span class="promo-play" aria-hidden="true"></span>{% endif %}
+        </span>
+        <span class="promo-caption">
+          <span class="promo-name">{{ ad.title }}{% if ad.target_url %} <span class="promo-ext" aria-hidden="true">{% ui_icon 'external' %}</span>{% endif %}</span>
+          <span class="promo-meta">{% if ad.sponsor %}{{ ad.sponsor }}{% else %}Publicité{% endif %}</span>
+        </span>
+      {% if ad.target_url %}</a>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>

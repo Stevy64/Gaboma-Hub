@@ -1,4 +1,5 @@
-from .models import CatalogueFilter, HubAppearance
+from .models import CatalogueFilter, CatalogueSort, HubAppearance
+from .seo import page_metadata
 
 def hub_context(request):
     sections = {
@@ -18,5 +19,12 @@ def hub_context(request):
     }
     name = getattr(request.resolver_match, "url_name", "")
     appearance = getattr(request, "hub_appearance", None) or HubAppearance.current()
-    filters = CatalogueFilter.objects.filter(is_active=True).select_related("category")
-    return {"appearance": appearance, "submission_fee": appearance.submission_fee, "page_section": sections.get(name), "directory_filters": filters}
+    filters = CatalogueFilter.objects.filter(is_active=True).select_related("category").order_by("order", "label")
+    return {
+        "appearance": appearance,
+        "submission_fee": appearance.submission_fee,
+        "page_section": sections.get(name),
+        "directory_filters": filters,
+        "catalogue_sorts": CatalogueSort.active(),
+        **page_metadata(request, appearance),
+    }

@@ -76,195 +76,155 @@ class AdminConsoleTests(TestCase):
         self.assertContains(response, 'Étape terminée :', count=3)
 
 
-class SubmissionWorkflowTests(TestCase):
+class ManualPaymentTests(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
-        from hub.models import Application, Category, Payment
+        from hub.models import Application, Category
         self.admin = get_user_model().objects.create_superuser('moderator', password='test')
-        category = Category.objects.create(name='Tools', slug='tools')
-        self.app = Application.objects.create(name='Test app', description='Une application de test.', slug='workflow-test', category=category, website_url='https://example.com', submitted_by=self.admin)
-        self.payment = Payment.objects.create(application=self.app, user=self.admin, amount=2000, reference='HUB-WORKFLOW')
-        self.url = f'/admin/hub/application/suivi/{self.app.pk}/'
-        self.client.force_login(self.admin)
+        self.category = Category.objects.create(name='Tools', slug='tools')
+        self.app = Application.objects.create(name='Test app', description='Une application de test.', slug='workflow-test', category=self.category, website_url='https://example.com', submitted_by=self.admin)
 
-    def test_list_detail_and_pending_filter(self):
-        self.assertContains(self.client.get('/admin/hub/application/suivi/?stage=pending'), 'Test app')
-        self.assertContains(self.client.get(self.url), 'Vérifier et valider le paiement')
-        self.assertNotContains(self.client.get('/admin/hub/application/suivi/?stage=review'), 'Test app')
-
-    def test_unpaid_cannot_publish(self):
-        self.client.post(self.url, {'action':'publish'})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'draft')
-
-    def test_paid_publish_and_required_correction_reason_are_logged(self):
-        from django.utils import timezone
-        from django.contrib.admin.models import LogEntry
-        self.payment.status='success'
-        self.payment.verified_at=timezone.now()
-        self.payment.save()
-        self.client.post(self.url, {'action':'publish'})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'published')
-        self.client.post(self.url, {'action':'corrections', 'note':''})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'published')
-        self.client.post(self.url, {'action':'corrections', 'note':'Corriger le logo.'})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'rejected')
-        self.assertEqual(self.app.moderation_note, 'Corriger le logo.')
-        self.assertEqual(LogEntry.objects.filter(object_id=str(self.app.pk)).count(), 2)
-
-    @patch('hub.admin_workflow.verify_payment', return_value='Paiement encore en cours.')
-    def test_verify_is_post_only_and_scoped(self, verify):
-        from hub.models import Application, Payment
-        self.client.get(self.url, {'action':'verify', 'payment_id':self.payment.pk})
-        verify.assert_not_called()
-        response=self.client.post(self.url, {'action':'verify','payment_id':self.payment.pk})
-        self.assertEqual(response.status_code,302)
-        verify.assert_called_once()
-        other=Application.objects.create(name='Other',slug='other',category=self.app.category)
-        foreign=Payment.objects.create(application=other,user=self.admin,amount=2000,reference='HUB-OTHER')
-        self.assertEqual(self.client.post(self.url, {'action':'verify','payment_id':foreign.pk}).status_code,404)
-
-    def test_read_only_staff_cannot_mutate(self):
+    def test_manual_confirmation_records_the_receipt_once(self):
+        from django.core.exceptions import PermissionDenied, ValidationError
         from django.contrib.auth import get_user_model
-        from django.contrib.auth.models import Permission
-        user=get_user_model().objects.create_user('reader', is_staff=True)
-        user.user_permissions.add(Permission.objects.get(codename='view_application'))
-        self.client.force_login(user)
-        self.assertEqual(self.client.get(self.url).status_code,200)
-        self.assertEqual(self.client.post(self.url, {'action':'publish'}).status_code,403)
-        self.assertEqual(self.client.post(self.url, {'action':'verify','payment_id':self.payment.pk}).status_code,403)
-
-    def test_csrf_required(self):
-        from django.test import Client
-        client=Client(enforce_csrf_checks=True)
-        client.force_login(self.admin)
-        self.assertEqual(client.post(self.url, {'action':'publish'}).status_code,403)
-
-    @patch('hub.payments.services.singpay_service')
-    def test_verified_payment_then_publication(self, provider):
-        provider.is_configured = True
-        provider.find_payment_by_reference.return_value = (True, {
-            'order_id': self.payment.reference, 'amount': 2000,
-            'status': 'success', 'transaction_id': 'provider-test-unique', 'raw': {'currency': 'XAF'}})
-        self.client.post(self.url, {'action': 'verify', 'payment_id': self.payment.pk})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'draft')
-        self.assertTrue(self.app.paid)
-        self.client.post(self.url, {'action': 'publish'})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'published')
-
-    @patch('hub.payments.services.singpay_service')
-    def test_wrong_amount_still_blocks_publication(self, provider):
-        provider.is_configured = True
-        provider.find_payment_by_reference.return_value = (True, {
-            'order_id': self.payment.reference, 'amount': 100,
-            'status': 'success', 'transaction_id': 'provider-wrong-amount', 'raw': {}})
-        self.client.post(self.url, {'action': 'verify', 'payment_id': self.payment.pk})
-        self.client.post(self.url, {'action': 'publish'})
-        self.app.refresh_from_db()
-        self.assertFalse(self.app.paid)
-        self.assertEqual(self.app.status, 'draft')
-
-
-class ManualPaymentTests(SubmissionWorkflowTests):
-    def manual(self, **changes):
-        data = {'action':'manual', 'receipt':'RECU-001', 'amount':'2000', 'note':'Reçu contrôlé dans le relevé opérateur.', 'confirmed':'on'}
-        data.update(changes)
-        return self.client.post(self.url, data)
-
-    def test_pending_payment_can_be_manually_confirmed_and_published(self):
-        from django.contrib.admin.models import LogEntry
-        self.manual()
-        self.payment.refresh_from_db()
-        self.app.refresh_from_db()
-        self.assertEqual(self.payment.status, 'success')
-        self.assertEqual(self.payment.manual_confirmed_by, self.admin)
-        self.assertEqual(self.payment.manual_reference, 'RECU-001')
-        self.assertEqual(self.app.status, 'draft')
-        self.assertEqual(self.app.payments.count(), 1)
-        self.assertGreaterEqual(LogEntry.objects.count(), 2)
-        self.client.post(self.url, {'action':'publish'})
-        self.app.refresh_from_db()
-        self.assertEqual(self.app.status, 'published')
-        self.manual()
-        self.assertEqual(self.app.payments.count(), 1)
-
-    def test_manual_without_online_attempt(self):
-        self.payment.delete()
-        self.assertEqual(self.manual().status_code, 302)
-        self.app.refresh_from_db()
-        self.assertTrue(self.app.paid)
-        self.assertEqual(self.app.payments.count(), 1)
-
-    def test_wrong_amount_and_missing_confirmation_keep_pending(self):
-        response=self.manual(amount='100')
-        self.assertContains(response, 'Le montant reçu doit correspondre')
-        response=self.manual(confirmed='')
-        self.assertEqual(response.status_code, 200)
-        self.payment.refresh_from_db()
-        self.assertEqual(self.payment.status, 'pending')
-
-    def test_duplicate_receipt_for_other_app_rejected(self):
         from hub.models import Application
         from hub.payments.manual import confirm_manual_payment
-        from django.core.exceptions import ValidationError
-        self.manual()
-        other=Application.objects.create(name='Autre', description='Test', slug='autre-manual', category=self.app.category)
+        payment = confirm_manual_payment(self.app.pk, self.admin, 'RECU-001', 2000, 'Relevé vérifié', True)
+        self.app.refresh_from_db()
+        self.assertEqual(payment.status, 'success')
+        self.assertEqual(payment.manual_reference, 'RECU-001')
+        self.assertTrue(self.app.paid)
+        self.assertEqual(self.app.payments.count(), 1)
+        with self.assertRaises(ValidationError):
+            confirm_manual_payment(self.app.pk, self.admin, 'RECU-002', 100, 'Mauvais montant', True)
+        other = Application.objects.create(name='Autre', description='Test', slug='autre-manual', category=self.category)
         with self.assertRaises(ValidationError):
             confirm_manual_payment(other.pk, self.admin, 'recu-001', 2000, 'Relevé vérifié', True)
-        self.assertFalse(other.paid)
+        reader = get_user_model().objects.create_user('manual-reader', is_staff=True)
+        with self.assertRaises(PermissionDenied):
+            confirm_manual_payment(other.pk, reader, 'RECU-003', 2000, 'Relevé vérifié', True)
 
-    def test_manual_forbidden_to_reader(self):
-        from django.contrib.auth import get_user_model
-        from django.contrib.auth.models import Permission
-        reader=get_user_model().objects.create_user('manual-reader',is_staff=True)
-        reader.user_permissions.add(Permission.objects.get(codename='view_application'))
-        self.client.force_login(reader)
-        self.assertEqual(self.manual().status_code,403)
-        self.payment.refresh_from_db()
-        self.assertEqual(self.payment.status,'pending')
-
-    def test_reference_search_and_pagination_preserve_filters(self):
-        self.manual()
-        response=self.client.get('/admin/hub/application/suivi/',{'q':'RECU-001','sort':'oldest','size':'24'})
-        self.assertContains(response,'Test app')
-        self.assertEqual(response.context['page'].paginator.per_page,24)
-        self.assertContains(response,'Filtres et affichage')
-
-    def test_lists_page_a_hundred_and_bulk_actions_stay_inside_the_filter(self):
-        from hub.models import Application
-        kept = Application.objects.create(name='Keep me', description='Stable.', slug='keep-me', category=self.app.category, status='published', is_admin_added=True)
-        free = Application.objects.create(name='Ready', description='Prête.', slug='ready-app', category=self.app.category, status='review', is_admin_added=True)
-        listing = self.client.get('/admin/hub/application/?per_page=100')
+    def test_application_list_honours_page_size(self):
+        self.client.force_login(self.admin)
+        listing = self.client.get('/admin/systeme/hub/application/?per_page=100')
         self.assertEqual(listing.context['cl'].list_per_page, 100)
-        self.assertContains(listing, 'id="action-toggle"')
-        self.assertContains(listing, 'select-across')
-        self.assertEqual(self.client.get('/admin/hub/application/?per_page=9999').context['cl'].list_per_page, 50)
-        self.client.post('/admin/hub/application/suivi/?stage=draft', {'action': 'archive', 'select_across': '1'})
-        self.app.refresh_from_db(); kept.refresh_from_db(); free.refresh_from_db()
-        self.assertEqual(self.app.status, 'archived')
-        self.assertEqual(kept.status, 'published')
-        self.assertEqual(free.status, 'review')
-        self.app.status = 'draft'
-        self.app.save(update_fields=['status'])
-        self.client.post('/admin/hub/application/suivi/?stage=draft', {'action': 'archive', 'selected': [str(kept.pk)]})
-        kept.refresh_from_db(); self.app.refresh_from_db()
-        self.assertEqual(kept.status, 'published')
-        self.assertEqual(self.app.status, 'draft')
-        self.client.post('/admin/hub/application/suivi/', {'action': 'publish', 'selected': [str(self.app.pk), str(free.pk)]})
-        self.app.refresh_from_db(); free.refresh_from_db()
-        self.assertEqual(self.app.status, 'draft')
-        self.assertEqual(free.status, 'published')
+        self.assertEqual(self.client.get('/admin/systeme/hub/application/?per_page=9999').context['cl'].list_per_page, 50)
+
+
+class ConsoleSurfaceTests(TestCase):
+    def test_superuser_can_open_the_live_console(self):
         from django.contrib.auth import get_user_model
-        from django.contrib.auth.models import Permission
-        reader = get_user_model().objects.create_user('list-reader', is_staff=True)
-        reader.user_permissions.add(Permission.objects.get(codename='view_application'))
-        self.client.force_login(reader)
-        self.assertEqual(self.client.post('/admin/hub/application/suivi/', {'action': 'archive', 'selected': [str(free.pk)]}).status_code, 403)
+        from hub.models import Application, Category
+        admin = get_user_model().objects.create_superuser("console", password="test")
+        self.client.force_login(admin)
+        for path in [
+            "/admin/", "/admin/applications/", "/admin/comptes/", "/admin/paiements/",
+            "/admin/journal/", "/admin/parametres/", "/admin/categories/",
+            "/admin/filtres/", "/admin/tris/", "/admin/publicites/", "/admin/notifications/", "/admin/recherche/?q=carte",
+        ]:
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        category = Category.objects.create(name="Outils", slug="outils")
+        app = Application.objects.create(name="Carte", slug="carte", category=category, description="Une carte.", status="published", is_admin_added=True)
+        self.assertContains(self.client.get(f"/admin/applications/{app.pk}/"), "Carte")
+        self.assertContains(self.client.get("/admin/"), "Visiteurs")
+        suspended = self.client.post(f"/admin/applications/{app.pk}/", {"action": "suspend"})
+        self.assertEqual(suspended.status_code, 302)
+        app.refresh_from_db()
+        self.assertEqual(app.status, "archived")
+        created = self.client.post("/admin/categories/", {"action": "add", "name": "Santé"})
+        self.assertEqual(created.status_code, 302)
+        self.assertTrue(Category.objects.filter(name="Santé").exists())
+        self.assertEqual(self.client.get("/admin/systeme/").status_code, 200)
+
+    def test_console_edits_ads_filters_apps_and_accounts(self):
+        from io import BytesIO
+        from PIL import Image
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from hub.models import Advertisement, Application, CatalogueFilter, Category, Payment
+        admin = get_user_model().objects.create_superuser("console2", password="test")
+        self.client.force_login(admin)
+        category = Category.objects.create(name="Outils", slug="outils")
+        created_filter = self.client.post("/admin/filtres/", {
+            "action": "add", "label": "Outils", "category": category.pk,
+            "icon": "grid", "tone": "blue", "order": "", "is_active": "on",
+        })
+        self.assertEqual(created_filter.status_code, 302)
+        self.assertTrue(CatalogueFilter.objects.filter(label="Outils", category=category).exists())
+        renamed = self.client.post("/admin/categories/", {"action": "add", "name": "Santé", "order": ""})
+        self.assertEqual(renamed.status_code, 302)
+        self.assertTrue(Category.objects.filter(name="Santé").exists())
+        buffer = BytesIO()
+        Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
+        image = SimpleUploadedFile("spot.png", buffer.getvalue(), content_type="image/png")
+        created_ad = self.client.post("/admin/publicites/", {
+            "action": "add", "title": "Spot", "sponsor": "Airtel", "section_title": "",
+            "placement": "discovery", "target_url": "", "order": "", "is_active": "on", "image": image,
+        })
+        self.assertEqual(created_ad.status_code, 302, created_ad.content[:400] if created_ad.status_code != 302 else "")
+        ad = Advertisement.objects.get(title="Spot")
+        self.assertTrue(ad.image)
+        self.assertTrue(ad.is_active)
+        app = Application.objects.create(
+            name="Dossier", slug="dossier", category=category, description="Une soumission.",
+            website_url="https://app.example.ga", status="draft", fee_amount=5000,
+        )
+        edited = self.client.post(f"/admin/applications/{app.pk}/", {
+            "action": "update", "name": "Dossier public", "category": category.pk,
+            "description": "Une soumission.", "about": "Détail", "creator_name": "Cabinet",
+            "creator_city": "Libreville", "website_url": "https://app.example.ga",
+            "color": "sage", "icon": "custom",
+        })
+        self.assertEqual(edited.status_code, 302)
+        app.refresh_from_db()
+        self.assertEqual(app.name, "Dossier public")
+        self.assertEqual(app.slug, "dossier")
+        paid = self.client.post(f"/admin/applications/{app.pk}/", {
+            "action": "confirm", "receipt": "RECU-1", "note": "Espèces au bureau",
+        })
+        self.assertEqual(paid.status_code, 302)
+        app.refresh_from_db()
+        self.assertTrue(app.paid)
+        renewed = self.client.post(f"/admin/applications/{app.pk}/", {
+            "action": "renew", "receipt": "RECU-2", "note": "Deuxième année",
+        })
+        self.assertEqual(renewed.status_code, 302)
+        self.assertEqual(Payment.objects.filter(application=app, status="success").count(), 2)
+        page = self.client.get(f"/admin/applications/{app.pk}/")
+        self.assertContains(page, "Abonnement")
+        self.assertContains(page, "Renouveler un an")
+        account = self.client.post("/admin/comptes/", {
+            "action": "add", "username": "alice", "email": "alice@example.com",
+            "password": "MotDePasse-Console-1", "first_name": "Alice", "is_active": "on",
+        })
+        self.assertEqual(account.status_code, 302)
+        person = get_user_model().objects.get(username="alice")
+        detail = self.client.get(f"/admin/comptes/{person.pk}/")
+        self.assertContains(detail, "Alice")
+        saved = self.client.post(f"/admin/comptes/{person.pk}/", {
+            "action": "update", "username": "alice", "email": "alice@example.com",
+            "first_name": "Alicia", "last_name": "", "phone": "074123456", "is_active": "on",
+        })
+        self.assertEqual(saved.status_code, 302)
+        person.refresh_from_db()
+        self.assertEqual(person.first_name, "Alicia")
+        self.assertEqual(person.profile.phone_number, "+24174123456")
+        added = self.client.post("/admin/applications/nouvelle/", {
+            "name": "Offerte", "slug": "", "category": category.pk,
+            "description": "Ajoutée depuis la console.", "about": "",
+            "creator_name": "Équipe", "creator_city": "Libreville",
+            "website_url": "https://offerte.example.ga",
+            "color": "sage", "icon": "custom", "status": "published",
+        })
+        self.assertEqual(added.status_code, 302)
+        offered = Application.objects.get(name="Offerte")
+        self.assertTrue(offered.is_admin_added)
+        self.assertEqual(offered.status, "published")
+        self.assertTrue(offered.slug)
+        detail = self.client.get(f"/admin/applications/{app.pk}/")
+        self.assertContains(detail, "À finaliser")
+        self.assertContains(detail, "Logo manquant")
+        self.assertEqual(self.client.get("/admin/systeme/hub/application/add/").status_code, 302)
 
 
 class HeroStatisticsTests(TestCase):

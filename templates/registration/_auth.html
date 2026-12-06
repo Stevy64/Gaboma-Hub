@@ -1,37 +1,65 @@
-{% load hub_tags %}
+{% load static hub_tags %}
 <section class="page-shell auth-shell">
-  <div class="auth-card">
-    <p class="auth-kicker">Compte</p>
-    <h1>{% if auth_mode == 'signup' %}Créer un compte{% else %}Connexion{% endif %}</h1>
-    <p class="lead">{% if auth_mode == 'signup' %}L'inscription et les favoris sont gratuits. Seule la soumission d'une application est payante.{% else %}Retrouvez vos favoris et le suivi de vos applications.{% endif %}</p>
-    <div class="auth-switch" role="tablist" aria-label="Connexion ou inscription">
-      <a role="tab" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" aria-selected="{% if auth_mode == 'signup' %}false{% else %}true{% endif %}">Connexion</a>
-      <a role="tab" href="{% url 'hub:signup' %}" aria-selected="{% if auth_mode == 'signup' %}true{% else %}false{% endif %}">Inscription</a>
+  <div class="auth-card auth-split" data-auth-tabs data-auth-mode="{{ auth_mode }}">
+    <aside class="auth-stage" aria-hidden="true">
+      <div class="auth-stage-top">
+        <span class="auth-flag"><i></i><i></i><i></i></span>
+        <p class="auth-kicker">Espace Gaboma Hub</p>
+        <p class="auth-stage-headline" data-auth-headline>
+          {% if auth_mode == 'signup' %}Rejoignez les talents du Gabon.{% else %}Bon retour sur Gaboma Hub.{% endif %}
+        </p>
+        <p class="auth-stage-copy" data-auth-copy>
+          {% if auth_mode == 'signup' %}Sauvegardez vos favoris, partagez vos avis et publiez vos propres créations.{% else %}Retrouvez vos applications favorites, vos avis et votre espace créateur.{% endif %}
+        </p>
+      </div>
+      <div class="auth-stage-figure">
+        <img src="{% static 'hub/images/gaboma-auth-creator.jpg' %}" alt="" loading="eager" decoding="async">
+      </div>
+    </aside>
+
+    <div class="auth-main">
+      <div class="auth-head">
+        <p class="auth-brand-tag">Gaboma<span>hub.</span></p>
+        <h1 data-auth-title>{% if auth_mode == 'signup' %}Créer un compte{% else %}Connexion{% endif %}</h1>
+        <p class="auth-sub" data-auth-sub>
+          {% if auth_mode == 'signup' %}Quelques secondes suffisent pour rejoindre la communauté.{% else %}Connectez-vous pour accéder à votre espace personnel.{% endif %}
+        </p>
+      </div>
+
+      <div class="auth-switch" role="tablist" aria-label="Connexion ou inscription">
+        <a role="tab" href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" data-auth-tab="login" aria-selected="{% if auth_mode == 'signup' %}false{% else %}true{% endif %}">Connexion</a>
+        <a role="tab" href="{% url 'hub:signup' %}" data-auth-tab="signup" aria-selected="{% if auth_mode == 'signup' %}true{% else %}false{% endif %}">Inscription</a>
+      </div>
+
+      <div class="auth-panels">
+        <form class="hub-form auth-panel{% if auth_mode != 'signup' %} is-active{% endif %}" method="post" action="{% url 'login' %}" data-auth-panel="login"{% if auth_mode == 'signup' %} hidden{% endif %}>
+          {% csrf_token %}
+          {{ login_form.non_field_errors }}
+          {% for field in login_form %}
+          <div class="field"><label for="{{ field.id_for_label }}">{% field_icon field.name %}{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+          {% endfor %}
+          <input type="hidden" name="next" value="{{ next }}">
+          <div class="auth-submit-row">
+            <button class="primary-button" type="submit">{% ui_icon 'login' %}Se connecter</button>
+            <a class="text-button auth-forgot" href="{% url 'password_reset' %}">Mot de passe oublié ?</a>
+          </div>
+        </form>
+
+        <form class="hub-form auth-panel{% if auth_mode == 'signup' %} is-active{% endif %}" method="post" action="{% url 'hub:signup' %}" data-auth-panel="signup"{% if auth_mode != 'signup' %} hidden{% endif %}>
+          {% csrf_token %}
+          {{ signup_form.non_field_errors }}
+          {% for field in signup_form %}
+          {% if field.name == 'accept_terms' %}
+          <div class="field consent-field">{{ field }}<label for="{{ field.id_for_label }}">J'accepte les <a href="{% url 'hub:terms' %}" data-legal="terms">conditions d'utilisation</a>.</label>{{ field.errors }}</div>
+          {% else %}
+          <div class="field"><label for="{{ field.id_for_label }}">{% field_icon field.name %}{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<p class="help-text"{% if field.name == 'phone_number' %} id="phone-format-hint"{% endif %}>{{ field.help_text }}</p>{% endif %}</div>
+          {% endif %}
+          {% endfor %}
+          <div class="auth-submit-row">
+            <button class="primary-button" type="submit">{% ui_icon 'user' %}Créer mon compte</button>
+          </div>
+        </form>
+      </div>
     </div>
-    {% if auth_mode == 'signup' %}
-    <form class="hub-form" method="post" action="{% url 'hub:signup' %}">
-      {% csrf_token %}
-      {{ signup_form.non_field_errors }}
-      {% for field in signup_form %}
-      {% if field.name == 'accept_terms' %}
-      <div class="field consent-field">{{ field }}<label for="{{ field.id_for_label }}">J'ai lu et j'accepte les <a href="{% url 'hub:terms' %}" data-legal="terms">conditions générales d'utilisation</a>.</label>{{ field.errors }}</div>
-      {% else %}
-      <div class="field"><label for="{{ field.id_for_label }}">{% field_icon field.name %}{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help-text">{{ field.help_text|safe }}</div>{% endif %}</div>
-      {% endif %}
-      {% endfor %}
-      <button class="primary-button" type="submit">{% ui_icon 'user' %}Créer mon compte</button>
-    </form>
-    {% else %}
-    <form method="post" class="hub-form" action="{% url 'login' %}">
-      {% csrf_token %}
-      {{ login_form.non_field_errors }}
-      {% for field in login_form %}
-      <div class="field"><label for="{{ field.id_for_label }}">{% field_icon field.name %}{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
-      {% endfor %}
-      <input type="hidden" name="next" value="{{ next }}">
-      <button class="primary-button" type="submit">{% ui_icon 'login' %}Se connecter</button>
-      <a class="text-button" href="{% url 'password_reset' %}">Mot de passe oublié ?</a>
-    </form>
-    {% endif %}
   </div>
 </section>

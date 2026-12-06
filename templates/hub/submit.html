@@ -1,1 +1,133 @@
-{% extends 'base.html' %}{% load hub_tags %}{% block title %}Soumettre une application · Gaboma Hub{% endblock %}{% block content %}<section class="page-shell narrow"><a class="back-link" href="{% url 'hub:dashboard' %}">{% ui_icon 'back' %} Mon espace</a><p class="eyebrow">UN ÉCOSYSTÈME OUVERT</p><h1>{% if editing %}Corriger votre fiche{% else %}Une nouvelle app à découvrir.{% endif %}</h1><p class="lead">Votre application ou celle d'un autre éditeur : partagez un service utile, avec une description fidèle.</p><div class="price-strip"><div><strong>{{ submission_fee|fcfa }}</strong><span>Paiement Mobile · abonnement 1 an</span></div><span>Publication après validation</span></div><form class="surface hub-form" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div class="field {% if field.name == 'confirmation' %}checkbox-field{% endif %}">{% if field.name == 'confirmation' %}{{ field }}<label for="{{ field.id_for_label }}">{% field_icon field.name %}Je garantis être autorisé à présenter cette application, et j'accepte les <a href="{% url 'hub:terms' %}" data-legal="terms">conditions générales d'utilisation</a>.</label>{% else %}<label for="{{ field.id_for_label }}">{% field_icon field.name %}{{ field.label }}</label>{{ field }}{% if field.name == 'logo' and application.logo %}<img class="upload-preview logo-preview" src="{{ application.logo.url }}" alt="Logo actuel">{% elif field.name == 'banner' and application.banner %}<img class="upload-preview" src="{{ application.banner.url }}" alt="Bannière actuelle">{% endif %}{% endif %}{{ field.errors }}{% if field.help_text %}<div class="help-text">{{ field.help_text|safe }}</div>{% endif %}</div>{% endfor %}<button class="primary-button" type="submit">{% ui_icon 'check' %}{% if editing %}Enregistrer les corrections{% else %}Enregistrer et continuer{% endif %} →</button><p class="fine-print">Cette étape ne déclenche aucun paiement. Les applications soumises sont examinées avant leur publication. Un paiement déjà confirmé n'est pas facturé à nouveau lors d'une correction.</p></form></section>{% endblock %}
+{% extends 'base.html' %}{% load static hub_tags %}
+{% block title %}{% if editing %}Corriger une fiche{% else %}Ajouter une application{% endif %} · Gaboma Hub{% endblock %}
+{% block body_class %}sheet-white journey-flow {% endblock %}
+{% block content %}
+<section class="page-shell submit-journey" data-submit-steps data-journey-index="0">
+  <header class="journey-top">
+    <a class="journey-x" href="{% url 'hub:dashboard' %}" aria-label="Fermer">{% ui_icon 'back' %}</a>
+    <a class="journey-exit" href="{% url 'hub:dashboard' %}">Quitter</a>
+  </header>
+
+  <form class="journey-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+
+    <fieldset data-step="0">
+      <h1>{% if editing %}Reprendre la fiche{% else %}C’est simple de publier{% endif %}<span class="brand-dot">.</span></h1>
+      <ol class="journey-overview">
+        <li>
+          <div>
+            <strong>1. L’identité</strong>
+            <span>Le nom, la catégorie et qui présente l’application.</span>
+          </div>
+          <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+        </li>
+        <li>
+          <div>
+            <strong>2. La présentation</strong>
+            <span>À quoi elle sert, et où la trouver.</span>
+          </div>
+          <img src="{% static 'hub/images/gaboma-auth-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+        </li>
+        <li>
+          <div>
+            <strong>3. Les visuels</strong>
+            <span>Logo, bannière, puis l’envoi de la fiche.</span>
+          </div>
+          <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261205-stay99" alt="" width="864" height="1152">
+        </li>
+      </ol>
+      <div class="journey-nav is-start">
+        <span class="journey-tide" aria-hidden="true"><i></i><i></i></span>
+        <button class="journey-next" type="button" data-step-next>Commencer</button>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="1" hidden>
+      <figure class="journey-hero is-photo">
+        <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+      </figure>
+      <p class="journey-step">Étape 1</p>
+      <h2>Parlez-nous de l’application.</h2>
+      <p class="journey-copy">Le nom, la catégorie, et la personne ou l’équipe qui la présente.</p>
+      {% for field in form %}
+        {% if field.name == 'name' or field.name == 'category' or field.name == 'creator_name' or field.name == 'creator_city' %}
+        <div class="journey-field">
+          <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
+          {{ field }}{{ field.errors }}
+        </div>
+        {% endif %}
+      {% endfor %}
+      <div class="journey-nav">
+        <span class="journey-tide" aria-hidden="true"><i></i><i></i></span>
+        <button class="journey-back" type="button" data-step-prev>Retour</button>
+        <button class="journey-next" type="button" data-step-next>Continuer</button>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="2" hidden>
+      <figure class="journey-hero is-photo is-tall">
+        <img src="{% static 'hub/images/gaboma-auth-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+      </figure>
+      <p class="journey-step">Étape 2</p>
+      <h2>Faites-la comprendre.</h2>
+      <p class="journey-copy">Une description claire, et l’adresse où l’ouvrir.</p>
+      {% for field in form %}
+        {% if field.name == 'description' or field.name == 'about' or field.name == 'website_url' %}
+        <div class="journey-field">
+          <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
+          {{ field }}{{ field.errors }}
+          {% if field.help_text %}<p class="pass-hint">{{ field.help_text|safe }}</p>{% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+      <div class="journey-nav">
+        <span class="journey-tide" aria-hidden="true"><i></i><i></i></span>
+        <button class="journey-back" type="button" data-step-prev>Retour</button>
+        <button class="journey-next" type="button" data-step-next>Continuer</button>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="3" hidden>
+      <figure class="journey-hero">
+        <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261205-stay99" alt="" width="864" height="1152">
+      </figure>
+      <p class="journey-step">Étape 3</p>
+      <h2>Terminez et envoyez.</h2>
+      <p class="journey-copy">Le logo, la bannière, puis la confirmation. Le paiement vient après.</p>
+      {% for field in form %}
+        {% if field.name == 'logo' or field.name == 'banner' %}
+        <div class="journey-field">
+          <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
+          <div class="journey-drop" data-upload="{% if field.name == 'logo' %}Ajouter un logo{% else %}Ajouter une bannière{% endif %}">
+            {{ field }}
+          </div>
+          {{ field.errors }}
+          {% if field.name == 'logo' and application.logo %}<img class="upload-preview logo-preview" src="{{ application.logo.url }}" alt="Logo actuel">{% elif field.name == 'banner' and application.banner %}<img class="upload-preview" src="{{ application.banner.url }}" alt="Bannière actuelle">{% endif %}
+        </div>
+        {% elif field.name == 'color' %}
+        <div class="journey-field">
+          <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
+          {{ field }}{{ field.errors }}
+        </div>
+        {% endif %}
+      {% endfor %}
+      {% for field in form %}
+        {% if field.name == 'confirmation' %}
+        <div class="journey-consent">
+          {{ field }}
+          <label for="{{ field.id_for_label }}">Je suis autorisé à présenter cette application, et j’accepte les <a href="{% url 'hub:terms' %}" data-legal="terms">conditions d’utilisation</a>.</label>
+        </div>
+        {{ field.errors }}
+        {% endif %}
+      {% endfor %}
+      <p class="journey-fee">{% ui_icon 'wallet' %}<span>Référencement {{ submission_fee|fcfa }} / an. Rien n’est encaissé ici.</span></p>
+      <div class="journey-nav">
+        <span class="journey-tide" aria-hidden="true"><i></i><i></i></span>
+        <button class="journey-back" type="button" data-step-prev>Retour</button>
+        <button class="journey-next" type="submit">{% if editing %}Enregistrer{% else %}Envoyer{% endif %}</button>
+      </div>
+    </fieldset>
+  </form>
+</section>
+{% endblock %}

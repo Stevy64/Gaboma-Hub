@@ -2,7 +2,7 @@
 from .visitors import set_visitor_cookie, visitor_stats
 
 SKIP_PREFIXES = ("/admin", "/static/", "/media/", "/health/")
-SKIP_PATHS = {"/sw.js", "/manifest.webmanifest"}
+SKIP_PATHS = {"/sw.js", "/manifest.webmanifest", "/robots.txt", "/sitemap.xml"}
 
 
 class UniqueVisitorMiddleware:

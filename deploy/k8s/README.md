@@ -98,7 +98,10 @@ curl --fail https://hub.gabomazone.com/health/ready/
 Vérifier accueil, connexion admin, upload logo/bannière et lecture des médias,
 soumission, paiement contrôlé et publication. Configurer la notification de
 paiement sur `https://hub.gabomazone.com/paiements/singpay/callback/` selon le
-contrat du prestataire. Les retours navigateur utilisent PUBLIC_BASE_URL.
+contrat du prestataire. Les retours navigateur, le sitemap et l'URL canonique utilisent PUBLIC_BASE_URL.
+`python manage.py migrate` aligne le domaine du site Django. Ensuite vérifier
+`https://hub.gabomazone.com/robots.txt` et `https://hub.gabomazone.com/sitemap.xml`.
+Avec `DEBUG=true`, robots.txt interdit l'indexation de tout le site.
 Tester le paiement réel explicitement avant ouverture commerciale.
 
 ## GitHub Actions

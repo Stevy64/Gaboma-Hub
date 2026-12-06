@@ -6,11 +6,11 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef
-from django.http import HttpResponseForbidden, HttpResponseRedirect, JsonResponse
+from django.http import HttpResponseForbidden, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
-from .models import Application, Category, CatalogueFilter, Favorite, HeroSlide, Payment, PaymentEvent, Review, HubAppearance, Advertisement, covering_payments
+from .models import Application, ApplicationPhoto, Category, CatalogueFilter, Favorite, HeroSlide, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile, covering_payments
 from .images import ApplicationImagesMixin, PublicImageField
 from .payments.services import verify_payment
 
@@ -119,10 +119,28 @@ class AppearanceAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None): return False
 
 class AdvertisementForm(forms.ModelForm):
-    image = PublicImageField(label="Visuel publicitaire", help_text="JPG, PNG ou WebP · 5 Mo maximum. Vitrine : format paysage 1200 × 700 px. Autres emplacements : 1600 × 500 px. Le visuel entier reste visible sur mobile.")
+    image = PublicImageField(label="Image", required=False, help_text="JPG, PNG ou WebP · 5 Mo maximum. Rangée d'icônes : format carré. Cartes paysage : 16:9.")
+    video = forms.FileField(label="Vidéo", required=False, help_text="MP4 ou WebM · 20 Mo maximum. Optionnelle. Une image ou une vidéo est obligatoire.", widget=forms.FileInput(attrs={"accept": "video/mp4,video/webm"}))
     class Meta:
         model = Advertisement
         fields = "__all__"
+    def clean_video(self):
+        upload = self.cleaned_data.get("video")
+        if not upload:
+            return upload
+        name = (getattr(upload, "name", "") or "").lower()
+        if not name.endswith((".mp4", ".webm")):
+            raise forms.ValidationError("Utilisez une vidéo MP4 ou WebM.")
+        if (getattr(upload, "size", 0) or 0) > 20 * 1024 * 1024:
+            raise forms.ValidationError("La vidéo doit peser au maximum 20 Mo.")
+        return upload
+    def clean(self):
+        cleaned = super().clean()
+        image = cleaned.get("image")
+        video = cleaned.get("video")
+        if not image and not video:
+            raise forms.ValidationError("Ajoutez une image ou une vidéo pour cette section publicitaire.")
+        return cleaned
 
 @admin.register(Advertisement)
 class AdvertisementAdmin(admin.ModelAdmin):
@@ -132,9 +150,11 @@ class AdvertisementAdmin(admin.ModelAdmin):
     readonly_fields = ["visual_preview"]
     @admin.display(description="Aperçu")
     def visual_preview(self, obj):
-        if not obj or not obj.image:
-            return console_badge("Aucun visuel", "muted")
-        return format_html('<img src="{}" alt="Aperçu" class="console-thumb">', obj.image.url)
+        if obj and obj.image:
+            return format_html('<img src="{}" alt="Aperçu" class="console-thumb">', obj.image.url)
+        if obj and obj.video:
+            return console_badge("Vidéo", "blue")
+        return console_badge("Aucun visuel", "muted")
     @admin.display(description="Emplacement", ordering="placement")
     def placement_badge(self, obj):
         tone = "blue" if obj.placement == "hero" else "soft"
@@ -152,9 +172,10 @@ class AdvertisementAdmin(admin.ModelAdmin):
     list_filter = ["is_active", "placement"]
     search_fields = ["title", "sponsor"]
     list_editable = ["is_active", "order"]
-    fieldsets = [("Contenu", {"fields": [("title", "sponsor"), "image", "visual_preview", "target_url"]}),
+    fieldsets = [("Contenu", {"fields": [("title", "sponsor"), "section_title", "image", "video", "visual_preview", "target_url"],
+        "description": "Le lien de destination rend toute la carte cliquable (nouvel onglet). Laissez-le vide pour une publicité sans redirection."}),
         ("Diffusion", {"fields": [("placement", "order"), "is_active", ("starts_at", "ends_at")],
-        "description": "Laisser les dates vides pour une diffusion sans limite. Une annonce doit être activée pour apparaître."})]
+        "description": "Rangée d'icônes = cartes carrées. Cartes paysage = bannières 16:9 (image ou vidéo). L'annonce doit être activée pour apparaître."})]
 
 class AdminApplicationForm(ApplicationImagesMixin, forms.ModelForm):
     logo = ApplicationImagesMixin.logo
@@ -185,19 +206,31 @@ class CategoryAdmin(admin.ModelAdmin):
         count = getattr(obj, "_apps_count", 0)
         return console_badge(f"{count} app{'s' if count > 1 else ''}", "blue" if count else "muted")
 
+class CatalogueFilterForm(forms.ModelForm):
+    image = PublicImageField(label="Image ou icône", required=False, help_text="JPG, PNG ou WebP · 5 Mo maximum. Format carré conseillé. Elle remplace l'icône dessinée.")
+    class Meta:
+        model = CatalogueFilter
+        fields = "__all__"
+
 @admin.register(CatalogueFilter)
 class CatalogueFilterAdmin(admin.ModelAdmin):
-    list_display = ["label", "category", "tone_badge", "icon", "order", "is_active"]
+    form = CatalogueFilterForm
+    list_display = ["label", "category", "visual_preview", "tone_badge", "icon", "order", "is_active"]
     list_editable = ["order", "is_active"]
     list_filter = ["is_active", "tone"]
     search_fields = ["label", "category__name"]
     autocomplete_fields = ["category"]
+    @admin.display(description="Visuel")
+    def visual_preview(self, obj):
+        if obj and obj.image:
+            return format_html('<img src="{}" alt="" class="console-thumb">', obj.image.url)
+        return console_badge(obj.get_icon_display() if obj else "—", "soft")
     @admin.display(description="Couleur", ordering="tone")
     def tone_badge(self, obj):
         tones = {"mint": "ok", "blue": "blue", "gold": "warn", "ice": "soft"}
         return console_badge(obj.get_tone_display(), tones.get(obj.tone, "soft"))
-    fieldsets = [("Carte de l'accueil", {"fields": [("label", "category"), ("icon", "tone"), ("order", "is_active")],
-        "description": "Un clic sur la carte ouvre le répertoire filtré sur la catégorie choisie. Décochez la carte pour la retirer sans supprimer la catégorie."})]
+    fieldsets = [("Filtre du catalogue", {"fields": [("label", "category"), ("icon", "image"), ("tone", "order", "is_active")],
+        "description": "Créez, modifiez ou masquez un filtre. Un clic ouvre le répertoire sur la catégorie. L'image, si elle est fournie, remplace l'icône."})]
 
 class PaymentCoverageFilter(admin.SimpleListFilter):
     title = "abonnement"
@@ -231,77 +264,15 @@ class PageSizeChangeList(ChangeList):
         super().get_results(request)
 
 
-class QuickCategoryForm(forms.Form):
-    name = forms.CharField(label="Nom", max_length=60)
-
-
-class QuickDepositorForm(forms.Form):
-    username = forms.CharField(label="Identifiant", max_length=150)
-    first_name = forms.CharField(label="Prénom", max_length=150, required=False)
-    last_name = forms.CharField(label="Nom", max_length=150, required=False)
-    email = forms.EmailField(label="E-mail", required=False)
-    password = forms.CharField(label="Mot de passe", widget=forms.PasswordInput, help_text="Au moins 8 caractères.")
-
-
-def quick_related(request, kind):
-    """Small add form for a category or a depositor, rendered inside the admin sheet."""
-    from django.contrib.auth.password_validation import validate_password
-    from django.shortcuts import render
-    from django.utils.text import slugify
-
-    if kind == "categorie":
-        if not request.user.has_perm("hub.add_category"):
-            return HttpResponseForbidden("Permission refusée.")
-        form = QuickCategoryForm(request.POST or None)
-        title, kicker = "Nouvelle catégorie", "Catégorie"
-    elif kind == "deposant":
-        if not request.user.has_perm("auth.add_user"):
-            return HttpResponseForbidden("Permission refusée.")
-        form = QuickDepositorForm(request.POST or None)
-        title, kicker = "Nouveau déposant", "Déposant"
-    else:
-        return HttpResponseForbidden("Formulaire inconnu.")
-
-    if request.method == "POST" and form.is_valid():
-        if kind == "categorie":
-            name = form.cleaned_data["name"].strip()
-            if Category.objects.filter(name__iexact=name).exists():
-                form.add_error("name", "Cette catégorie existe déjà.")
-            else:
-                base = (slugify(name) or "categorie")[:50]
-                slug, n = base, 2
-                while Category.objects.filter(slug=slug).exists():
-                    slug = f"{base[:46]}-{n}"
-                    n += 1
-                category = Category.objects.create(name=name, slug=slug)
-                return JsonResponse({"ok": True, "value": str(category.pk), "label": category.name})
-        else:
-            User = get_user_model()
-            username = form.cleaned_data["username"].strip()
-            if User.objects.filter(username__iexact=username).exists():
-                form.add_error("username", "Cet identifiant est déjà utilisé.")
-            else:
-                try:
-                    validate_password(form.cleaned_data["password"], User(username=username, email=form.cleaned_data["email"]))
-                except ValidationError as exc:
-                    form.add_error("password", exc)
-                else:
-                    user = User.objects.create_user(
-                        username=username,
-                        email=form.cleaned_data["email"],
-                        password=form.cleaned_data["password"],
-                        first_name=form.cleaned_data["first_name"],
-                        last_name=form.cleaned_data["last_name"],
-                    )
-                    return JsonResponse({"ok": True, "value": str(user.pk), "label": user.get_username()})
-    if request.method == "POST" and request.headers.get("X-Requested-With") == "fetch":
-        return JsonResponse({"ok": False, "errors": {key: list(value) for key, value in form.errors.items()}}, status=400)
-
-    return render(request, "admin/hub/quick_related.html", {"form": form, "title": title, "kicker": kicker})
+class ApplicationPhotoInline(admin.TabularInline):
+    model = ApplicationPhoto
+    extra = 1
+    fields = ("image", "caption", "order")
 
 
 @admin.register(Application)
 class ApplicationAdmin(admin.ModelAdmin):
+    inlines = [ApplicationPhotoInline]
     list_per_page = 50
     list_max_show_all = 100
     list_select_related = ['category', 'submitted_by']
@@ -317,20 +288,9 @@ class ApplicationAdmin(admin.ModelAdmin):
             covering_payments(OuterRef("pk"), OuterRef("fee_amount"))
         ))
 
-    def get_urls(self):
-        from django.urls import path
-        from .admin_workflow import publication_notices, workflow
-        from functools import partial
-        return [
-            path('notifications/', self.admin_site.admin_view(partial(publication_notices, self)), name='hub_application_notices'),
-            path('rapide/categorie/', self.admin_site.admin_view(partial(quick_related, kind='categorie')), name='hub_application_quick_category'),
-            path('rapide/deposant/', self.admin_site.admin_view(partial(quick_related, kind='deposant')), name='hub_application_quick_depositor'),
-            path('suivi/', self.admin_site.admin_view(partial(workflow, self)), name='hub_application_workflow'),
-            path('suivi/<int:object_id>/', self.admin_site.admin_view(partial(workflow, self)), name='hub_application_workflow_detail'),
-        ] + super().get_urls()
     form = AdminApplicationForm
-    list_display = ["name", "category", "status_badge", "creator_display", "funding_badge", "created_short"]
-    list_filter = ["status", "is_admin_added", "category", PaymentCoverageFilter]
+    list_display = ["name", "category", "status_badge", "creator_display", "funding_badge", "is_premium", "created_short"]
+    list_filter = ["status", "is_admin_added", "is_premium", "category", PaymentCoverageFilter]
 
     def changelist_view(self, request, extra_context=None):
         context = extra_context or {}
@@ -367,7 +327,7 @@ class ApplicationAdmin(admin.ModelAdmin):
     readonly_fields = ["public_id", "is_admin_added", "fee_amount", "reviewed_by", "reviewed_at", "created_at", "updated_at", "payment_confirmed", "logo_preview"]
     fieldsets = [
         ("Identité & catégorie", {"description": "Le nom, la catégorie et le résumé que verront les visiteurs.", "fields": [("name", "slug"), ("category", "status"), "description", "about"]}),
-        ("Visuels & liens", {"description": "Ajoutez ou remplacez le logo et la bannière. Le logo est aussi demandé lors d'une soumission publique.", "fields": [("logo", "logo_preview"), "banner", "website_url", ("color", "icon")]}),
+        ("Visuels & liens", {"description": "Ajoutez ou remplacez le logo et la bannière. Le logo est aussi demandé lors d'une soumission publique.", "fields": [("logo", "logo_preview"), "banner", "website_url", ("color", "icon"), "is_premium"]}),
         ("Créateur & modération", {"description": "Qui porte le projet, et le message à lui laisser.", "fields": [("creator_name", "creator_city"), "submitted_by", "moderation_note"]}),
         ("Suivi & paiement", {"description": "Ces informations se remplissent toutes seules.", "fields": [("is_admin_added", "payment_confirmed", "fee_amount"), ("reviewed_by", "reviewed_at"), ("created_at", "updated_at"), "public_id"]}),
     ]
@@ -407,6 +367,12 @@ class ApplicationAdmin(admin.ModelAdmin):
     @admin.display(description="Ajoutée le", ordering="created_at")
     def created_short(self, obj):
         return timezone.localtime(obj.created_at).strftime("%d %b %Y · %H:%M") if obj.created_at else "—"
+    def add_view(self, request, form_url="", extra_context=None):
+        # L'ajout se fait dans la console. Le POST reste ici pour les outils déjà branchés.
+        if request.method == "GET":
+            return HttpResponseRedirect(reverse("console:application_add"))
+        return super().add_view(request, form_url, extra_context)
+
     def get_changeform_initial_data(self, request):
         return {"status": Application.Status.PUBLISHED}
     def save_model(self, request, obj, form, change):
@@ -492,7 +458,7 @@ class PaymentAdmin(admin.ModelAdmin):
         return console_badge("En attente", "warn")
     @admin.display(description="Dossier de soumission")
     def submission_link(self, obj):
-        return format_html('<a class="console-inline-btn" href="{}">Examiner le dossier →</a>', reverse('admin:hub_application_workflow_detail', args=[obj.application_id]))
+        return format_html('<a href="{}">Ouvrir la fiche</a>', reverse('admin:hub_application_change', args=[obj.application_id]))
     actions = ["verify_selected"]
     def has_add_permission(self, request): return False
     def has_delete_permission(self, request, obj=None): return False
@@ -565,14 +531,24 @@ except admin.sites.NotRegistered:
     pass
 
 
+class UserProfileInline(admin.StackedInline):
+    model = UserProfile
+    can_delete = False
+    verbose_name = "Profil"
+    verbose_name_plural = "Profil du compte"
+
+
 @admin.register(User)
 class HubUserAdmin(BaseUserAdmin):
-    list_display = ["username", "email_display", "role_badge", "submissions_badge", "last_login_short"]
+    inlines = [UserProfileInline]
+    list_display = ["username", "phone_display", "role_badge", "submissions_badge", "last_login_short"]
+    search_fields = ["username", "profile__phone_number", "first_name", "last_name", "email"]
     def get_queryset(self, request):
-        return super().get_queryset(request).annotate(_apps=Count("submissions"))
-    @admin.display(description="E-mail", ordering="email")
-    def email_display(self, obj):
-        return obj.email or "Non renseigné"
+        return super().get_queryset(request).select_related("profile").annotate(_apps=Count("submissions"))
+    @admin.display(description="Téléphone", ordering="profile__phone_number")
+    def phone_display(self, obj):
+        profile = getattr(obj, "profile", None)
+        return profile.formatted_phone if profile and profile.phone_number else "Non renseigné"
     @admin.display(description="Rôle", ordering="is_staff")
     def role_badge(self, obj):
         if obj.is_superuser:

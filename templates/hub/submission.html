@@ -17,11 +17,7 @@
 <a class="back-link" href="{% url 'hub:dashboard' %}">{% ui_icon 'back' %} Mes soumissions</a>
 <p class="eyebrow">VOTRE FICHE</p>
 <h1>{{ application.name }}</h1>
-<ol class="progress-steps" aria-label="Étapes de votre soumission">
-<li class="complete">{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>Fiche créée</li>
-<li class="{% if paid or application.is_admin_added %}complete{% endif %}">{% if paid or application.is_admin_added %}{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>{% else %}<b aria-hidden="true">2</b>{% endif %}{% if application.is_admin_added %}Sans frais{% else %}Paiement{% endif %}</li>
-<li class="{% if application.status == 'published' %}complete{% endif %}">{% if application.status == 'published' %}{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>{% else %}<b aria-hidden="true">3</b>{% endif %}Validation</li>
-</ol>
+{% include "hub/_submission_steps.html" %}
 {% if application.banner %}
 <div class="submission-media"><img src="{{ application.banner.url }}" alt="Bannière de votre application">{% if application.logo %}<img class="submission-logo" src="{{ application.logo.url }}" alt="Logo de votre application">{% endif %}</div>
 {% endif %}

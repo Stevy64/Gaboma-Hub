@@ -12,11 +12,21 @@ def application_image_path(instance, filename):
 def editorial_image_path(instance, filename):
     return f"editorial/{uuid.uuid4().hex}.webp"
 
+def profile_photo_path(instance, filename):
+    user_id = getattr(instance, "user_id", None) or "anon"
+    return f"profiles/{user_id}/{uuid.uuid4().hex}.webp"
+
 def native_package_path(instance, filename):
     suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
     if suffix not in {"apk", "ipa"}:
         suffix = "bin"
     return f"native/{uuid.uuid4().hex}.{suffix}"
+
+def advertisement_video_path(instance, filename):
+    suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else "mp4"
+    if suffix not in {"mp4", "webm"}:
+        suffix = "mp4"
+    return f"editorial/{uuid.uuid4().hex}.{suffix}"
 
 class PublicImageField(forms.ImageField):
     def to_python(self, data):

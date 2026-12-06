@@ -1,0 +1,59 @@
+{% extends "console/base.html" %}
+{% block title %}Ajouter une application{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <p class="kicker"><a href="{% url 'console:applications' %}">Applications</a></p>
+    <h1>Ajouter une application</h1>
+    <p class="lead">Fiche offerte par l'administration. Aucun paiement n'est demandé. Vous pouvez la publier maintenant ou la laisser en brouillon.</p>
+  </div>
+</header>
+<form class="stack panel editor-form" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <h2>Identité</h2>
+  {% include "console/_errors.html" %}
+  <label for="{{ form.name.id_for_label }}">Nom</label>{{ form.name }}{{ form.name.errors }}
+  <div class="pair">
+    <div>
+      <label for="{{ form.category.id_for_label }}">Catégorie</label>{{ form.category }}{{ form.category.errors }}
+    </div>
+    <div>
+      <label for="{{ form.slug.id_for_label }}">Adresse publique</label>{{ form.slug }}{{ form.slug.errors }}
+      <p class="lead">Laissez vide pour la créer à partir du nom.</p>
+    </div>
+  </div>
+  <label for="{{ form.description.id_for_label }}">Description courte</label>{{ form.description }}{{ form.description.errors }}
+  <label for="{{ form.about.id_for_label }}">Présentation</label>{{ form.about }}{{ form.about.errors }}
+  <div class="pair">
+    <div>
+      <label for="{{ form.creator_name.id_for_label }}">Créateur</label>{{ form.creator_name }}
+    </div>
+    <div>
+      <label for="{{ form.creator_city.id_for_label }}">Ville</label>{{ form.creator_city }}
+    </div>
+  </div>
+  <label for="{{ form.website_url.id_for_label }}">Adresse web</label>{{ form.website_url }}{{ form.website_url.errors }}
+  <h2>Visuels</h2>
+  <div class="pair">
+    <div>
+      <label for="{{ form.color.id_for_label }}">Couleur</label>{{ form.color }}
+    </div>
+    <div>
+      <label for="{{ form.icon.id_for_label }}">Icône</label>{{ form.icon }}
+    </div>
+  </div>
+  <span class="field-label">Logo</span>
+  <label class="drop">{{ form.logo }}</label>
+  {{ form.logo.errors }}
+  <span class="field-label">Bannière</span>
+  <label class="drop">{{ form.banner }}</label>
+  {{ form.banner.errors }}
+  <label class="switch">{{ form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Sélection Premium</span></label>
+  <h2>Publication</h2>
+  <label for="{{ form.status.id_for_label }}">État</label>{{ form.status }}
+  <div class="row">
+    <button class="act peach" type="submit"><span>Créer la fiche</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+    <a class="act violet" href="{% url 'console:applications' %}"><span>Annuler</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>
+  </div>
+</form>
+{% endblock %}

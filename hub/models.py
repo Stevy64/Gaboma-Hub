@@ -7,7 +7,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 from .validators import validate_application_url
-from .images import application_image_path, editorial_image_path, native_package_path
+from .images import application_image_path, editorial_image_path, native_package_path, advertisement_video_path, profile_photo_path
 from django.core.validators import MinValueValidator, MaxValueValidator
 
 class HubAppearance(models.Model):
@@ -16,11 +16,11 @@ class HubAppearance(models.Model):
     hero_background_enabled = models.BooleanField("activer l'image de fond", default=True)
     submission_fee = models.PositiveIntegerField("abonnement annuel (FCFA)", default=5000, validators=[MinValueValidator(1), MaxValueValidator(1000000)], help_text="Montant d'une année de référencement. Il s'applique aux nouvelles souscriptions et aux renouvellements. Un paiement déjà confirmé reste valable un an, pour le montant encaissé.")
     hero_badge = models.CharField("accroche", max_length=80, default="LE GABON NUMÉRIQUE.")
-    hero_title = models.CharField("titre d'accueil", max_length=80, default="Les apps d’ici.")
-    hero_subtitle = models.CharField("titre mis en couleur", max_length=100, default="Pour votre quotidien.")
-    hero_description = models.CharField("description d'accueil", max_length=240, default="Découvrez les applications des créateurs gabonais. Vos prochains essentiels sont ici.")
+    hero_title = models.CharField("titre d'accueil", max_length=80, default="Les meilleures")
+    hero_subtitle = models.CharField("titre mis en couleur", max_length=100, default="Apps du Gabon.")
+    hero_description = models.CharField("description d'accueil", max_length=240, default="Commerce, santé, mobilité, services… Toutes les applications créées par les talents gabonais pour votre quotidien.")
     hero_primary_label = models.CharField("bouton principal", max_length=40, blank=True, default="Explorer le catalogue")
-    hero_secondary_label = models.CharField("bouton créateur", max_length=40, blank=True, default="Référencer mon app")
+    hero_secondary_label = models.CharField("bouton créateur", max_length=40, blank=True, default="Ajouter mon app")
     territory_line = models.CharField("bandeau local", max_length=120, blank=True, default="Vos applications 100% Gaboma")
     art_caption = models.CharField("légende de l'illustration", max_length=80, blank=True, default="Vos apps, un seul endroit.")
     site_name = models.CharField("nom du site", max_length=80, blank=True, default="Gaboma Hub")
@@ -68,12 +68,8 @@ class HubAppearance(models.Model):
         return cls.objects.first() or cls()
 
     def whatsapp_href(self):
-        digits = re.sub(r"\D", "", self.whatsapp_number or "")
-        if digits.startswith("00"):
-            digits = digits[2:]
-        if digits.startswith("0"):
-            digits = "241" + digits[1:]
-        return f"https://wa.me/{digits}" if digits else ""
+        from .phones import whatsapp_href
+        return whatsapp_href(self.whatsapp_number, "Bonjour, je souhaite contacter l'équipe Gaboma Hub.")
 
     def contact_links(self):
         links = []
@@ -103,12 +99,14 @@ class HeroSlide(models.Model):
 
 class Advertisement(models.Model):
     class Placement(models.TextChoices):
-        HERO = "hero", "En vitrine — carrousel du Hero"
-        DISCOVERY = "discovery", "Sous le Hero, avant les applications"
-        CATALOGUE = "catalogue", "Sous le catalogue"
+        HERO = "hero", "Cartes paysage — haut du catalogue"
+        DISCOVERY = "discovery", "Rangée d'icônes — dans le catalogue"
+        CATALOGUE = "catalogue", "Section sous les catégories"
     title = models.CharField("titre", max_length=100)
     sponsor = models.CharField("annonceur", max_length=100, blank=True)
-    image = models.ImageField("visuel publicitaire", upload_to=editorial_image_path)
+    section_title = models.CharField("titre de section", max_length=80, blank=True, help_text="Ex. Offres partenaires. Vide : Partenaires (icônes) ou À la une (cartes paysage). Les sections de base du catalogue (Applications pour vous, Premium, Nouveautés, Populaires) restent à part.")
+    image = models.ImageField("visuel publicitaire", upload_to=editorial_image_path, blank=True)
+    video = models.FileField("vidéo publicitaire", upload_to=advertisement_video_path, blank=True, help_text="MP4 ou WebM · 20 Mo maximum. L'image sert d'affiche si les deux sont fournis.")
     target_url = models.URLField("lien de destination", max_length=500, blank=True, validators=[validate_application_url])
     placement = models.CharField("emplacement", max_length=12, choices=Placement.choices, default=Placement.DISCOVERY)
     is_active = models.BooleanField("activée", default=False)
@@ -119,15 +117,33 @@ class Advertisement(models.Model):
         verbose_name = "publicité"
         ordering = ["order", "pk"]
         constraints = [models.CheckConstraint(condition=models.Q(starts_at__isnull=True) | models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=models.F("starts_at")), name="ad_end_after_start")]
+    @classmethod
+    def live(cls):
+        now = timezone.now()
+        return cls.objects.filter(is_active=True).filter(
+            models.Q(starts_at__isnull=True) | models.Q(starts_at__lte=now)
+        ).filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gte=now))
+    @property
+    def rail_layout(self):
+        return "icons" if self.placement == self.Placement.DISCOVERY else "banners"
+    @property
+    def rail_title(self):
+        title = (self.section_title or "").strip()
+        if title:
+            return title
+        return "Partenaires" if self.rail_layout == "icons" else "À la une"
     def clean(self):
         super().clean()
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "La fin doit être postérieure au début de diffusion."})
+        if not self.image and not self.video:
+            raise ValidationError("Ajoutez une image ou une vidéo pour cette section publicitaire.")
     def __str__(self): return self.title
 
 class Category(models.Model):
     name = models.CharField("nom", max_length=60, unique=True)
     slug = models.SlugField(unique=True)
+    image = models.ImageField("image", upload_to=editorial_image_path, blank=True)
     order = models.PositiveSmallIntegerField("ordre", default=0)
     class Meta:
         verbose_name = "catégorie"
@@ -140,6 +156,7 @@ class CatalogueFilter(models.Model):
     label = models.CharField("libellé", max_length=40)
     category = models.ForeignKey(Category, verbose_name="catégorie filtrée", on_delete=models.PROTECT, related_name="directory_filters")
     icon = models.CharField("icône", max_length=20, choices=ICONS, default="grid")
+    image = models.ImageField("image ou icône", upload_to=editorial_image_path, blank=True, help_text="Optionnelle. JPG, PNG ou WebP. Remplace l'icône dessinée dans les filtres.")
     tone = models.CharField("teinte", max_length=12, choices=TONES, default="blue")
     order = models.PositiveSmallIntegerField("ordre", default=0)
     is_active = models.BooleanField("affichée sur l'accueil", default=True)
@@ -148,6 +165,45 @@ class CatalogueFilter(models.Model):
         verbose_name_plural = "filtres d'accueil"
         ordering = ["order", "label"]
     def __str__(self): return self.label
+
+class CatalogueSort(models.Model):
+    """Ordre proposé dans la recherche du répertoire : nouveautés, notes, nom, popularité."""
+
+    class Key(models.TextChoices):
+        RECENT = "recent", "Nouveautés"
+        RATING = "rating", "Mieux notées"
+        NAME = "name", "Ordre alphabétique"
+        POPULAR = "popular", "Les plus ouvertes"
+
+    label = models.CharField("libellé", max_length=40)
+    key = models.CharField("mode", max_length=20, choices=Key.choices, unique=True)
+    hint = models.CharField("précision", max_length=80, blank=True)
+    icon = models.CharField("icône", max_length=20, choices=CatalogueFilter.ICONS, default="sparkles")
+    image = models.ImageField("image", upload_to=editorial_image_path, blank=True)
+    order = models.PositiveSmallIntegerField("ordre", default=0)
+    is_active = models.BooleanField("proposé dans la recherche", default=True)
+
+    class Meta:
+        verbose_name = "tri du catalogue"
+        verbose_name_plural = "tris du catalogue"
+        ordering = ["order", "label"]
+
+    def __str__(self):
+        return self.label
+
+    @classmethod
+    def active(cls):
+        if not cls.objects.exists():
+            seeds = (
+                ("recent", "Les nouveautés", "Les dernières arrivées", "sparkles", 0),
+                ("rating", "Les mieux notées", "Selon les avis", "star", 1),
+            )
+            for key, label, hint, icon, order in seeds:
+                cls.objects.get_or_create(
+                    key=key,
+                    defaults={"label": label, "hint": hint, "icon": icon, "order": order, "is_active": True},
+                )
+        return cls.objects.filter(is_active=True).order_by("order", "pk")
 
 class Application(models.Model):
     class Status(models.TextChoices):
@@ -176,6 +232,7 @@ class Application(models.Model):
     website_url = models.URLField("adresse web", max_length=500, blank=True, validators=[validate_application_url])
     color = models.CharField("couleur", max_length=12, choices=Color.choices, default=Color.SKY)
     icon = models.CharField("icône", max_length=15, choices=ICONS, default="custom")
+    is_premium = models.BooleanField("sélection Premium", default=False, help_text="Affiche l'application dans La sélection Premium sur l'accueil.")
     submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="submissions", verbose_name="déposant")
     is_admin_added = models.BooleanField("ajout gratuit par l'administration", default=False, editable=False)
     fee_amount = models.PositiveIntegerField("tarif de soumission en FCFA", default=2000, editable=False)
@@ -185,6 +242,8 @@ class Application(models.Model):
     reviewed_at = models.DateTimeField("date de décision", null=True, blank=True)
     created_at = models.DateTimeField("créée le", auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    view_count = models.PositiveIntegerField("consultations", default=0)
+    open_count = models.PositiveIntegerField("ouvertures", default=0)
     class Meta:
         verbose_name = "application"
         ordering = ["name"]
@@ -196,6 +255,16 @@ class Application(models.Model):
     def get_absolute_url(self): return reverse("hub:detail", kwargs={"slug": self.slug})
     @property
     def initials(self): return self.name[:2].upper()
+    @property
+    def gallery_json(self):
+        import json
+        items = []
+        if self.banner:
+            items.append({"url": self.banner.url, "caption": self.name})
+        for photo in self.photos.all():
+            if photo.image:
+                items.append({"url": photo.image.url, "caption": photo.caption or self.name})
+        return json.dumps(items, ensure_ascii=False)
     @property
     def paid(self):
         return bool(self.pk and covering_payments(self.pk, self.fee_amount).exists())
@@ -250,6 +319,19 @@ class SubmissionNotice(models.Model):
         verbose_name_plural = "notifications de publication"
         indexes = [models.Index(fields=["seen_at", "created_at"], name="hub_notice_seen_created")]
     def __str__(self): return self.application.name
+
+
+class ApplicationPhoto(models.Model):
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="photos", verbose_name="application")
+    image = models.ImageField("capture ou visuel", upload_to=application_image_path)
+    caption = models.CharField("légende", max_length=120, blank=True)
+    order = models.PositiveSmallIntegerField("ordre", default=0)
+    class Meta:
+        ordering = ["order", "pk"]
+        verbose_name = "capture d'application"
+        verbose_name_plural = "captures d'application"
+    def __str__(self):
+        return self.caption or f"Capture {self.pk or ''} · {self.application.name}".strip()
 
 class Review(models.Model):
     application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="reviews", verbose_name="application")
@@ -348,3 +430,49 @@ class HubVisitor(models.Model):
     first_seen = models.DateTimeField(auto_now_add=True)
     class Meta:
         verbose_name = "visiteur anonyme"
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile",
+        verbose_name="utilisateur",
+    )
+    phone_number = models.CharField(
+        "numéro de téléphone",
+        max_length=20,
+        unique=True,
+        db_index=True,
+        help_text="Format canonique E.164 (ex : +24174123456).",
+    )
+    photo = models.ImageField("photo de profil", upload_to=profile_photo_path, blank=True)
+    created_at = models.DateTimeField("créé le", auto_now_add=True)
+    updated_at = models.DateTimeField("mis à jour le", auto_now=True)
+
+    class Meta:
+        verbose_name = "profil utilisateur"
+        verbose_name_plural = "profils utilisateurs"
+
+    def clean(self):
+        from .phones import normalize_phone_number
+        self.phone_number = normalize_phone_number(self.phone_number)
+
+    def save(self, *args, **kwargs):
+        from .phones import normalize_phone_number
+        if self.phone_number:
+            self.phone_number = normalize_phone_number(self.phone_number)
+        return super().save(*args, **kwargs)
+
+    @property
+    def formatted_phone(self):
+        from .phones import format_phone_number
+        return format_phone_number(self.phone_number)
+
+    @property
+    def whatsapp_href(self):
+        from .phones import whatsapp_href
+        return whatsapp_href(self.phone_number, "Bonjour, l'équipe Gaboma Hub vous contacte.")
+
+    def __str__(self):
+        return f"{self.user.get_username()} · {self.formatted_phone}"

@@ -1,0 +1,85 @@
+{% extends "console/base.html" %}
+{% block title %}Paiements{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><p class="kicker">Facturation</p><h1>Paiements</h1></div>
+  <span class="pill">{{ total }}</span>
+</header>
+<section class="panel tight">
+  <h2>Abonnement annuel</h2>
+  <p class="lead">Tarif actuel : {{ fee }} FCFA. Il s'applique aux prochaines souscriptions.</p>
+  {% if can_edit_pay and can_edit_settings %}
+  <form class="filters" method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="fee">
+    <label class="sr" for="fee">Nouveau tarif</label>
+    {{ fee_form.submission_fee }}
+    <button class="act peach" type="submit" data-danger="Changer le tarif annuel de l'abonnement ?"><span>Enregistrer le tarif</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+  </form>
+  {% endif %}
+</section>
+<details class="fold{% if q or status %} is-open{% endif %}" open>
+  <summary><span>{% include "console/_icon.html" with name="search" %}Rechercher un paiement</span></summary>
+<form class="filters" method="get">
+  <label class="sr" for="q-pay">Recherche</label>
+  <input id="q-pay" type="search" name="q" value="{{ q }}" placeholder="Référence ou application">
+  <label class="sr" for="pay-status">État</label>
+  <select id="pay-status" name="status">
+    <option value="">Tous</option>
+    {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
+  {% if q or status %}<a class="act violet compact" href="{% url 'console:payments' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
+</form>
+</details>
+{% if page.object_list %}
+<div class="table-wrap rows">
+  <table>
+    <caption class="sr">Paiements</caption>
+    <thead><tr><th>Paiement</th><th>Montant</th><th>État</th><th>Action</th></tr></thead>
+    <tbody>
+      {% for payment in page %}
+      <tr>
+        <td data-label="Paiement">
+          <a class="entity" {% if can_apps %}href="{% url 'console:application' payment.application_id %}"{% endif %}>
+            <span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="card" %}</span>
+            <span><strong>{{ payment.application }}</strong><small>{{ payment.reference }}{% if payment.valid_until %} · jusqu'au {{ payment.valid_until|date:"d/m/Y" }}{% endif %}</small></span>
+          </a>
+        </td>
+        <td data-label="Montant"><strong>{{ payment.amount }} FCFA</strong></td>
+        <td data-label="État"><span class="tag tag-{{ payment.status }}">{{ payment.get_status_display }}</span></td>
+        <td data-label="Action">
+          {% if can_edit_pay and payment.status == "pending" %}
+          <form method="post" data-danger="Revérifier {{ payment.reference }} auprès de Paiement Mobile ?">{% csrf_token %}
+            <input type="hidden" name="action" value="verify">
+            <input type="hidden" name="payment" value="{{ payment.pk }}">
+            <button class="act gold compact" type="submit"><span>Revérifier</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "console/_pager.html" %}
+{% else %}
+<p class="empty">Aucun paiement pour ce filtre.</p>
+{% endif %}
+{% if can_edit_pay %}
+<section class="panel">
+  <h2>Confirmer un reçu</h2>
+  <form class="stack" method="post" data-danger="Confirmer la réception des fonds ? L'abonnement sera marqué payé.">{% csrf_token %}
+    <input type="hidden" name="action" value="manual">
+    <label for="application">Application</label>
+    <input id="application" name="application" inputmode="numeric" required placeholder="Numéro de fiche">
+    <label for="{{ manual_form.receipt.id_for_label }}">Référence du reçu</label>
+    {{ manual_form.receipt }}
+    <label for="{{ manual_form.amount.id_for_label }}">Montant reçu</label>
+    {{ manual_form.amount }}
+    <label for="{{ manual_form.note.id_for_label }}">Motif</label>
+    {{ manual_form.note }}
+    <button class="act gold" type="submit"><span>Confirmer le reçu</span><i aria-hidden="true">{% include "console/_icon.html" with name="send" %}</i></button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

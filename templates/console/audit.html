@@ -1,0 +1,35 @@
+{% extends "console/base.html" %}
+{% block title %}Journal{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><p class="kicker">Contrôle</p><h1>Journal d'audit</h1></div>
+  <span class="pill">{{ total }}</span>
+</header>
+<form class="filters" method="get">
+  <label class="sr" for="q-log">Recherche</label>
+  <input id="q-log" type="search" name="q" value="{{ q }}" placeholder="Objet modifié">
+  <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
+  {% if q %}<a class="act violet compact" href="{% url 'console:journal' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
+</form>
+{% if page.object_list %}
+<div class="table-wrap rows">
+  <table>
+    <caption class="sr">Journal des actions</caption>
+    <thead><tr><th>Quand</th><th>Qui</th><th>Action</th><th>Objet</th></tr></thead>
+    <tbody>
+      {% for entry in page %}
+      <tr>
+        <td data-label="Quand">{{ entry.action_time|date:"d/m/Y H:i" }}</td>
+        <td data-label="Qui">{{ entry.user|default:"Système" }}</td>
+        <td data-label="Action">{% if entry.action_flag == 1 %}Ajout{% elif entry.action_flag == 3 %}Suppression{% else %}Modification{% endif %}</td>
+        <td data-label="Objet">{{ entry.object_repr }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "console/_pager.html" %}
+{% else %}
+<p class="empty">Aucune entrée dans le journal.</p>
+{% endif %}
+{% endblock %}

@@ -1,16 +1,112 @@
-{% extends 'base.html' %}{% load hub_tags static %}{% block content %}
-{% if not query and not selected_category and not favorites_only %}
-<section class="gabon-hero editorial-hero hub-hero-wide {% if hero_slides or appearance.hero_background_enabled %}has-hero-background{% endif %}" data-hero-carousel aria-labelledby="hero-title">{% if hero_slides %}<div class="hero-slides">{% for slide in hero_slides %}<img class="hero-background-image hero-slide{% if forloop.first %} is-active{% endif %}" src="{{ slide.image.url }}" alt="{{ slide.alt }}" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>{% endfor %}</div>{% if hero_slides|length > 1 %}<div class="hero-slide-controls"><button type="button" data-hero-prev aria-label="Image précédente">{% ui_icon 'chevron-left' %}</button><div class="hero-slide-dots">{% for slide in hero_slides %}<button type="button" class="hero-slide-dot" data-hero-dot="{{ forloop.counter0 }}" aria-label="Image {{ forloop.counter }}{% if slide.alt %} : {{ slide.alt }}{% endif %}" {% if forloop.first %}aria-current="true"{% endif %}></button>{% endfor %}</div><button type="button" data-hero-next aria-label="Image suivante">{% ui_icon 'chevron-right' %}</button></div>{% endif %}{% elif appearance.hero_background_enabled %}<img class="hero-background-image" src="{% if appearance.hero_background %}{{ appearance.hero_background.url }}{% else %}{% static 'hub/images/libreville-damas.jpg' %}{% endif %}" alt="" fetchpriority="high">{% endif %}
-<div class="hero-poles"><div class="gabon-signature" aria-hidden="true"><i></i><i></i><i></i></div><p class="local-badge"><span class="gabon-flag" aria-hidden="true"></span>{{ appearance.hero_badge }}</p></div><div class="gabon-hero-copy"><h1 id="hero-title">{{ appearance.hero_title }}<br><em>{{ appearance.hero_subtitle }}</em></h1><p class="hero-description">{{ appearance.hero_description }}</p><div class="hero-actions"><a class="primary-button button-link" href="#applications">{{ appearance.hero_primary_label|default:"Explorer le catalogue" }} {% ui_icon 'arrow' %}</a><a class="creator-link" href="{% url 'hub:submit' %}">{{ appearance.hero_secondary_label|default:"Référencer mon app" }} {% ui_icon 'external' %}</a></div>
-<div class="hero-stats" aria-label="Le Hub en chiffres"><div class="hero-stat">{% ui_icon 'grid' %}<div><strong title="{{ available_count }} applications accessibles">{{ available_count|compact_count }}</strong><span>Application{{ available_count|pluralize }} disponible{{ available_count|pluralize }}</span></div></div><div class="hero-stat">{% ui_icon 'user' %}<div><strong title="{{ visitor_count }} visiteurs comptabilisés">{{ visitor_count|compact_count }}</strong><span>Visiteur{{ visitor_count|pluralize }} cumulé{{ visitor_count|pluralize }}</span></div></div></div></div>
-{% include 'hub/_hero_art.html' %}
-</section><div class="home-sheet"><div class="territory-strip"><span><i class="territory-dot" aria-hidden="true"></i> {{ appearance.territory_line|default:"Vos applications 100% Gaboma" }}</span><span class="territory-count">{{ total }} applications à explorer {% ui_icon 'external' %}</span></div>
+{% extends 'base.html' %}{% load hub_tags static %}
+{% block body_class %}home-dual-mode {% if is_filtered %}is-search-ocean is-filtered-results{% else %}is-hero-mode{% endif %}{% endblock %}
+{% block content %}
+{% if not is_filtered %}
+<section class="gabon-hero editorial-hero hub-hero-wide hub-hero-simple {% if hero_slides or appearance.hero_background_enabled %}has-hero-background{% endif %}" data-hero-carousel data-home-mode="hero" aria-labelledby="hero-title">
+{% if hero_slides %}<div class="hero-slides">{% for slide in hero_slides %}<img class="hero-background-image hero-slide{% if forloop.first %} is-active{% endif %}" src="{{ slide.image.url }}" alt="{{ slide.alt }}" width="1600" height="900" decoding="async" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>{% endfor %}</div>{% if hero_slides|length > 1 %}<div class="hero-slide-controls"><button type="button" data-hero-prev aria-label="Image précédente">{% ui_icon 'chevron-left' %}</button><div class="hero-slide-dots">{% for slide in hero_slides %}<button type="button" class="hero-slide-dot" data-hero-dot="{{ forloop.counter0 }}" aria-label="Image {{ forloop.counter }}{% if slide.alt %} : {{ slide.alt }}{% endif %}" {% if forloop.first %}aria-current="true"{% endif %}></button>{% endfor %}</div><button type="button" data-hero-next aria-label="Image suivante">{% ui_icon 'chevron-right' %}</button></div>{% endif %}{% elif appearance.hero_background_enabled %}<img class="hero-background-image" src="{% if appearance.hero_background %}{{ appearance.hero_background.url }}{% else %}{% static 'hub/images/libreville-damas.jpg' %}{% endif %}" alt="" width="1600" height="900" fetchpriority="high" decoding="async">{% endif %}
+<span class="gabon-signature hero-corner-flag" aria-hidden="true"><i></i><i></i><i></i></span>
+<div class="stage-layout">
+<div class="gabon-hero-copy">
+  <div class="hero-copy-head">
+    <h1 id="hero-title">{{ appearance.hero_title }}<br><em>{{ appearance.hero_subtitle }}</em></h1>
+    <p class="hero-description">{{ appearance.hero_description }}</p>
+  </div>
+  <div class="hero-copy-foot">
+    <div class="hero-actions">
+      <a class="primary-button button-link hero-primary-cta" href="#recherche"><span class="hero-cta-label">{{ appearance.hero_primary_label|default:"Explorer le catalogue" }}</span><span class="hero-cta-badge hero-cta-badge-primary" aria-hidden="true">{% ui_icon 'compass' %}</span></a>
+      <a class="hero-secondary-btn button-link hero-secondary-cta" href="{% url 'hub:submit' %}"><span class="hero-cta-label">{{ appearance.hero_secondary_label|default:"Ajouter mon app" }}</span><span class="hero-cta-badge hero-cta-badge-secondary" aria-hidden="true">{% ui_icon 'plus' %}</span></a>
+    </div>
+    <div class="hero-proof" aria-label="En bref">
+      <span><strong>{{ total }}</strong> applications</span>
+      <i aria-hidden="true"></i>
+      <span>Réunies pour vous</span>
+      <i aria-hidden="true"></i>
+      <span>100&nbsp;% créateurs gabonais</span>
+    </div>
+    {% if categories %}
+    <div class="hero-quick-cats" aria-label="Catégories populaires">
+      {% for cat in categories|slice:":4" %}<a class="hero-cat-pill" href="{% url 'hub:home' %}?categorie={{ cat.slug }}#applications">{{ cat.name }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+</div>
+<figure class="stage-collage stage-illustration" aria-hidden="true">
+  <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=stay35" alt="" width="1280" height="960">
+</figure>
+<a class="hero-scroll-cue" href="#recherche" aria-label="Défiler vers les applications"><span aria-hidden="true"></span></a>
+</section>
+<div class="home-sheet home-search-sheet" id="recherche" data-search-ocean-root data-home-mode="search">
+<div class="hero-wave" aria-hidden="true">
+  <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
+    <path class="hero-wave-fill" d="M0 40C160 78 250 8 420 30C590 52 680 84 850 46C1020 8 1140 12 1440 40V80H0Z"/>
+  </svg>
+  <div class="hero-wave-body"></div>
+</div>
 {% endif %}
-{% include 'hub/_ads.html' with advertisements=discovery_ads %}{% if not query and not selected_category and not favorites_only %}{% include 'hub/_carousels.html' %}{% endif %}
-<section id="applications" class="apps-section" aria-labelledby="apps-title"><div class="section-rule catalogue-rule"><span class="section-kicker">{% ui_icon 'grid' %}{{ appearance.catalogue_kicker|default:"Le répertoire" }}</span><span class="section-line"></span></div><div class="section-top"><div class="section-heading"><h2 id="apps-title">{% if favorites_only %}Vos favoris{% else %}{{ appearance.catalogue_title|default:"Trouvez votre prochaine app." }}{% endif %}</h2><span class="count">{{ total }}</span></div><div class="section-note"><span></span> {{ appearance.catalogue_note|default:"À chaque besoin, de nouvelles possibilités." }}</div></div>{% include 'hub/_filters.html' %}
-{% if favorites_only and not user.is_authenticated %}<div class="empty-state"><h3>Vos essentiels vous attendent.</h3><p>Connectez-vous pour retrouver vos favoris sur tous vos appareils.</p><a class="primary-button button-link" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Se connecter</a></div>{% else %}
-<div id="app-catalogue" class="app-grid layout-{{ layout }}" data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>{% if favorites_only %}Choisissez vos essentiels.{% else %}Aucune application trouvée.{% endif %}</h3><p>{% if favorites_only %}Touchez le cœur d'une application pour la retrouver ici.{% else %}Essayez un autre nom ou une autre catégorie.{% endif %}</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>{% if catalogue_page.has_next %}<div class="catalogue-sentinel" data-next="{{ catalogue_next }}"><a class="catalogue-more" href="{{ catalogue_more }}">Suite du répertoire</a><div class="hub-loader-mark hub-loader-mark-sm" hidden><span class="hub-loader-ring"></span><span class="hub-loader-ring hub-loader-ring-2"></span><span class="hub-loader-core"></span><p class="sr-only">Chargement des applications</p></div></div>{% endif %}{% endif %}
-<div class="bottom-note">{% ui_icon 'heart' %} Vos découvertes méritent une place dans vos favoris.</div></section>
-{% include 'hub/_ads.html' with advertisements=catalogue_ads %}<aside class="ecosystem-note creator-banner"><div class="creator-banner-label"><span>{{ appearance.creator_kicker|default:"POUR LES CRÉATEURS" }}</span><span class="creator-banner-mark" aria-hidden="true">g.</span></div><div class="creator-banner-copy"><h2>{{ appearance.creator_title|default:"Une idée, une app." }}<br>Et maintenant, <em>{{ appearance.creator_emphasis|default:"un public." }}</em></h2><p>{{ appearance.creator_text|default:"Donnez à votre projet sa place dans le paysage numérique gabonais." }}</p><a class="text-button" href="{% url 'hub:submit' %}">Présenter mon application {% ui_icon 'arrow' %}</a><small>Abonnement · {{ submission_fee|fcfa }} / an · Publication après confirmation</small></div></aside>
-{% if not query and not selected_category and not favorites_only %}</div>{% endif %}
+<section id="applications" class="apps-section search-engine-section" data-search-ocean{% if is_filtered %} data-ocean-open="true" data-filtered-grid="true"{% endif %} aria-labelledby="apps-title">
+  <h2 id="apps-title" class="sr-only">{% if favorites_only %}Vos favoris{% else %}{{ appearance.catalogue_title|default:"Rechercher une application" }}{% endif %}</h2>
+  {% include 'hub/_filters.html' %}
+  {% if favorites_only and not user.is_authenticated %}<div class="empty-state"><h3>Vos essentiels vous attendent.</h3><p>Connectez-vous pour retrouver vos favoris sur tous vos appareils.</p><a class="primary-button button-link" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Se connecter</a></div>{% else %}
+  <div class="stay-for-you{% if is_filtered %} is-results-grid{% endif %}"{% if not is_filtered %} data-stay-rail{% endif %}>
+  {% if is_filtered %}
+  <div class="search-results-head">
+    <div class="search-results-copy">
+      <h3>{% if favorites_only %}Vos favoris{% elif query %}Résultats pour « {{ query }} »{% elif selected_category_name %}{{ selected_category_name }}{% elif sort == 'rating' %}Les mieux notées{% else %}Toutes les applications{% endif %}</h3>
+      <p class="search-results-meta" data-feed-meta data-feed-total="{{ total }}">
+        {% if total %}
+          <span data-feed-shown>{{ applications|length }}</span>{% if catalogue_page.has_next %} sur {{ total }}{% endif %} application{{ total|pluralize }}
+        {% else %}
+          0 application trouvée
+        {% endif %}
+      </p>
+    </div>
+    <a class="search-results-reset" href="{% url 'hub:home' %}">Tout effacer</a>
+  </div>
+  {% else %}
+  <div class="stay-rail-head"><h3>Applications pour vous</h3><div class="stay-rail-nav"><button type="button" data-stay-dir="-1" aria-label="Applications précédentes">{% ui_icon 'chevron-left' %}</button><button type="button" data-stay-dir="1" aria-label="Applications suivantes">{% ui_icon 'chevron-right' %}</button></div></div>
+  {% endif %}
+  <div id="app-catalogue" class="app-grid layout-{{ layout }}{% if is_filtered %} is-feed-grid{% endif %}" data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>{% if favorites_only %}Choisissez vos essentiels.{% else %}Aucune application trouvée.{% endif %}</h3><p>{% if favorites_only %}Touchez le cœur d'une application pour la retrouver ici.{% else %}Essayez un autre nom ou une autre catégorie.{% endif %}</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
+  </div>
+  {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
+  {% for rail in browse_rails %}
+  <section class="stay-carousel stay-rail-{{ rail.layout|default:'square' }}" data-stay-rail aria-labelledby="rail-{{ rail.slug }}">
+    <div class="stay-rail-head"><h3 id="rail-{{ rail.slug }}">{{ rail.title }}</h3><div class="stay-rail-nav"><button type="button" data-stay-dir="-1" aria-label="{{ rail.title }}, précédentes">{% ui_icon 'chevron-left' %}</button><button type="button" data-stay-dir="1" aria-label="{{ rail.title }}, suivantes">{% ui_icon 'chevron-right' %}</button></div></div>
+    <div class="stay-rail">{% for app in rail.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}</div>
+  </section>
+  {% endfor %}
+  {% for section in catalogue_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
+  {% if catalogue_page.has_next %}
+  <div class="catalogue-sentinel{% if is_filtered %} is-feed-sentinel{% endif %}" data-next="{{ catalogue_next }}" data-total="{{ total }}">
+    <div class="catalogue-skeletons" aria-hidden="true" hidden>
+      <div class="catalogue-skel-card"><span></span><i></i><i></i></div>
+      <div class="catalogue-skel-card"><span></span><i></i><i></i></div>
+      <div class="catalogue-skel-card"><span></span><i></i><i></i></div>
+      <div class="catalogue-skel-card"><span></span><i></i><i></i></div>
+    </div>
+    <div class="catalogue-feed-loader" hidden>
+      <div class="hub-loader-mark hub-loader-mark-sm"><span class="hub-loader-ring"></span><span class="hub-loader-ring hub-loader-ring-2"></span><span class="hub-loader-core"></span></div>
+      <span>Chargement des applications suivantes…</span>
+    </div>
+    <a class="catalogue-more" href="{{ catalogue_more }}">Charger plus d’applications</a>
+  </div>
+  {% endif %}
+  {% if is_filtered and total %}
+  <div class="catalogue-feed-end" data-feed-end{% if catalogue_page.has_next %} hidden{% endif %}>
+    <span class="catalogue-feed-end-line" aria-hidden="true"></span>
+    <span class="catalogue-feed-end-text">Toutes les {{ total }} application{{ total|pluralize }} affichée{{ total|pluralize }}</span>
+    <button type="button" class="catalogue-feed-top" data-feed-top hidden>Haut de page ↑</button>
+    <span class="catalogue-feed-end-line" aria-hidden="true"></span>
+  </div>
+  {% endif %}
+  <aside class="submit-invite" aria-labelledby="submit-invite-title">
+    <span class="submit-invite-flag" aria-hidden="true"><i></i><i></i><i></i></span>
+    <p class="submit-invite-kicker">{{ appearance.creator_kicker|default:"Pour les créateurs" }}</p>
+    <h2 id="submit-invite-title">{{ appearance.creator_title|default:"Votre app a sa place ici." }}{% if appearance.creator_emphasis %} <em>{{ appearance.creator_emphasis }}</em>{% endif %}</h2>
+    <p class="submit-invite-text">{{ appearance.creator_text|default:"Présentez votre projet aux utilisateurs gabonais, en quelques minutes." }}</p>
+    <a class="submit-invite-go" href="{% url 'hub:submit' %}" data-slide-go aria-label="Glisser vers la droite pour {{ appearance.hero_secondary_label|default:'soumettre une app'|lower }}"><span class="submit-invite-go-fill" aria-hidden="true"></span><span class="submit-invite-go-label">{{ appearance.hero_secondary_label|default:"Soumettre une app" }}</span><span class="submit-invite-go-badge" aria-hidden="true"><span class="submit-invite-go-knob">{% ui_icon 'arrow' %}</span></span></a>
+  </aside>
+  {% endif %}
+</section>
+{% if not is_filtered %}</div>{% endif %}
 {% endblock %}

@@ -1,0 +1,80 @@
+{% extends "console/base.html" %}
+{% block title %}Comptes{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><p class="kicker">Accès</p><h1>Comptes</h1></div>
+  <span class="pill">{{ total }}</span>
+</header>
+<div class="editor">
+<div>
+<form class="filters" method="get">
+  <label class="sr" for="q-users">Recherche</label>
+  <input id="q-users" type="search" name="q" value="{{ q }}" placeholder="Nom, e-mail ou téléphone">
+  <label class="sr" for="state">État</label>
+  <select id="state" name="state">
+    <option value="">Tous</option>
+    <option value="actifs" {% if state == "actifs" %}selected{% endif %}>Actifs</option>
+    <option value="suspendus" {% if state == "suspendus" %}selected{% endif %}>Suspendus</option>
+  </select>
+  <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
+  {% if q or state %}<a class="act violet compact" href="{% url 'console:users' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
+</form>
+{% if page.object_list %}
+<div class="table-wrap rows">
+  <table>
+    <caption class="sr">Liste des comptes</caption>
+    <thead><tr><th>Compte</th><th>État</th><th>Apps</th><th>Inscription</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for account in page %}
+      <tr>
+        <td data-label="Compte"><a class="entity" href="{% url 'console:user_action' account.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="user" %}</span><span><strong>{{ account.get_username }}</strong><small>{{ account.email|default:"Sans e-mail" }}</small></span></a></td>
+        <td data-label="État"><span class="pill">{% if account.is_active %}Actif{% else %}Suspendu{% endif %}{% if account.is_staff %} · équipe{% endif %}</span></td>
+        <td data-label="Apps">{{ account.app_count }}</td>
+        <td data-label="Inscription">{{ account.date_joined|date:"d/m/Y" }}</td>
+        <td class="actions" data-label="Actions">
+          <a class="act gold compact" href="{% url 'console:user_action' account.pk %}"><span>Ouvrir</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
+          {% if account.profile.whatsapp_href %}<a class="act peach compact" href="{{ account.profile.whatsapp_href }}" target="_blank" rel="noopener noreferrer"><span>WhatsApp</span><i aria-hidden="true">{% include "console/_icon.html" with name="whatsapp" %}</i></a>{% endif %}
+          {% if can_edit_users and account.pk != user.pk %}
+            {% if account.is_active %}
+            <form method="post" action="{% url 'console:user_action' account.pk %}" data-danger="Suspendre {{ account.get_username }} ? La personne ne pourra plus se connecter.">{% csrf_token %}<input type="hidden" name="action" value="suspend"><button class="act teal compact" type="submit"><span>Suspendre</span><i aria-hidden="true">{% include "console/_icon.html" with name="eye-off" %}</i></button></form>
+            {% else %}
+            <form method="post" action="{% url 'console:user_action' account.pk %}">{% csrf_token %}<input type="hidden" name="action" value="restore"><button class="act peach compact" type="submit"><span>Réactiver</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button></form>
+            {% endif %}
+          {% endif %}
+          {% if can_delete_users and account.pk != user.pk %}
+          <form method="post" action="{% url 'console:user_action' account.pk %}" data-danger="Supprimer le compte {{ account.get_username }} ?">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="act teal compact" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button></form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "console/_pager.html" %}
+{% else %}
+<p class="empty">Aucun compte ne correspond.</p>
+{% endif %}
+</div>
+{% if can_add_users %}
+<form class="stack panel editor-form" method="post" autocomplete="off">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="add">
+  <h2>Nouveau compte</h2>
+  {% include "console/_errors.html" with form=account_form %}
+  <label for="{{ account_form.username.id_for_label }}">Identifiant</label>{{ account_form.username }}
+  <div class="pair">
+    <div><label for="{{ account_form.first_name.id_for_label }}">Prénom</label>{{ account_form.first_name }}</div>
+    <div><label for="{{ account_form.last_name.id_for_label }}">Nom</label>{{ account_form.last_name }}</div>
+  </div>
+  <label for="{{ account_form.email.id_for_label }}">E-mail</label>{{ account_form.email }}
+  <label for="{{ account_form.phone.id_for_label }}">Téléphone</label>{{ account_form.phone }}
+  <label for="{{ account_form.password.id_for_label }}">Mot de passe</label>{{ account_form.password }}
+  {% if user.is_superuser %}
+  <label class="switch">{{ account_form.is_staff }}<span class="knob" aria-hidden="true"></span><span>Membre de l'équipe</span></label>
+  {% endif %}
+  <label class="switch">{{ account_form.is_active }}<span class="knob" aria-hidden="true"></span><span>Compte actif</span></label>
+  <button class="act peach" type="submit"><span>Créer le compte</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></button>
+</form>
+{% endif %}
+</div>
+{% endblock %}

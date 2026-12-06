@@ -1,0 +1,98 @@
+{% extends "console/base.html" %}
+{% block title %}{{ account.get_username }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div class="app-hero">
+    <span class="app-mark">{{ account.get_username|slice:":1"|upper }}</span>
+    <div>
+      <p class="kicker"><a href="{% url 'console:users' %}">Comptes</a></p>
+      <h1>{{ account.get_full_name|default:account.get_username }}</h1>
+      <p class="lead">{{ account.get_username }}{% if account.email %} · {{ account.email }}{% endif %}{% if phone %} · {{ phone }}{% endif %}</p>
+    </div>
+  </div>
+</header>
+<section class="meters" aria-label="Situation du compte">
+  <article><span>État</span><strong>{% if account.is_active %}Actif{% else %}Suspendu{% endif %}</strong></article>
+  <article><span>Rôle</span><strong>{% if account.is_superuser %}Super-administrateur{% elif account.is_staff %}Équipe{% else %}Créateur{% endif %}</strong></article>
+  <article><span>Applications</span><strong>{{ account.app_count }}</strong></article>
+  <article><span>Inscription</span><strong>{{ account.date_joined|date:"d/m/Y" }}</strong></article>
+</section>
+<section class="split">
+  {% if can_edit_users %}
+  <form class="stack panel" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="update">
+    <h2>Identité</h2>
+    {% include "console/_errors.html" %}
+    <div class="pair">
+      <div><label for="{{ form.username.id_for_label }}">Identifiant</label>{{ form.username }}</div>
+      <div><label for="{{ form.email.id_for_label }}">E-mail</label>{{ form.email }}</div>
+    </div>
+    <div class="pair">
+      <div><label for="{{ form.first_name.id_for_label }}">Prénom</label>{{ form.first_name }}</div>
+      <div><label for="{{ form.last_name.id_for_label }}">Nom</label>{{ form.last_name }}</div>
+    </div>
+    <label for="{{ form.phone.id_for_label }}">WhatsApp</label>{{ form.phone }}
+    <label for="{{ form.password.id_for_label }}">Nouveau mot de passe</label>
+    {{ form.password }}
+    <p class="lead">Laissez vide pour conserver le mot de passe actuel.</p>
+    {% if user.is_superuser and account.pk != user.pk %}
+    <label class="switch">{{ form.is_staff }}<span class="knob" aria-hidden="true"></span><span>Membre de l'équipe</span></label>
+    {% endif %}
+    <label class="switch">{{ form.is_active }}<span class="knob" aria-hidden="true"></span><span>Compte actif</span></label>
+    <button class="act peach" type="submit"><span>Enregistrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+  </form>
+  {% else %}
+  <article class="panel">
+    <h2>Identité</h2>
+    <dl class="facts">
+      <div><dt>Identifiant</dt><dd>{{ account.get_username }}</dd></div>
+      <div><dt>E-mail</dt><dd>{{ account.email|default:"—" }}</dd></div>
+      <div><dt>WhatsApp</dt><dd>{{ phone|default:"—" }}</dd></div>
+      <div><dt>Nom</dt><dd>{{ account.get_full_name|default:"—" }}</dd></div>
+    </dl>
+  </article>
+  {% endif %}
+  <aside class="panel decision">
+    <h2>Accès</h2>
+    {% if account.profile.whatsapp_href %}
+    <a class="act peach" href="{{ account.profile.whatsapp_href }}" target="_blank" rel="noopener noreferrer"><span>Écrire sur WhatsApp</span><i aria-hidden="true">{% include "console/_icon.html" with name="whatsapp" %}</i></a>
+    {% endif %}
+    {% if can_edit_users and account.pk != user.pk %}
+      {% if account.is_active %}
+      <form method="post" data-danger="Suspendre {{ account.get_username }} ? La personne ne pourra plus se connecter.">{% csrf_token %}
+        <input type="hidden" name="action" value="suspend">
+        <button class="act teal" type="submit"><span>Suspendre</span><i aria-hidden="true">{% include "console/_icon.html" with name="eye-off" %}</i></button>
+      </form>
+      {% else %}
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="restore">
+        <button class="act peach" type="submit"><span>Réactiver</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% if can_delete_users and account.pk != user.pk %}
+    <form method="post" data-danger="Supprimer définitivement le compte {{ account.get_username }} ?">{% csrf_token %}
+      <input type="hidden" name="action" value="delete">
+      <button class="act teal" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+    </form>
+    {% endif %}
+    {% if account.pk == user.pk %}<p class="lead">C'est votre compte. La suspension et la suppression restent bloquées.</p>{% endif %}
+  </aside>
+</section>
+<section class="panel">
+  <h2>Applications déposées</h2>
+  {% if apps %}
+  <ul class="plain">
+    {% for app in apps %}
+    <li>
+      <a href="{% url 'console:application' app.pk %}"><strong>{{ app.name }}</strong><small>{{ app.category }} · {{ app.get_status_display }}</small></a>
+      <span class="tag tag-{{ app.status }}">{{ app.get_status_display }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Ce compte n'a déposé aucune application.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "console/base.html" %}
+{% block title %}Recherche{% endblock %}
+{% block content %}
+<header class="page-head"><div><p class="kicker">Recherche</p><h1>{% if q %}« {{ q }} »{% else %}Rechercher{% endif %}</h1></div></header>
+{% if not q %}
+<p class="empty">Saisissez un nom d'application ou de compte dans la barre du haut.</p>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>{% include "console/_icon.html" with name="grid" %}Applications</h2></div>
+  {% if apps %}
+  <ul class="plain">
+    {% for app in apps %}
+    <li><a class="entity" href="{% url 'console:application' app.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="grid" %}</span><span><strong>{{ app.name }}</strong><small>{{ app.get_status_display }} · {{ app.pay_label }}</small></span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">Aucune application.</p>{% endif %}
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>{% include "console/_icon.html" with name="user" %}Comptes</h2></div>
+  {% if accounts %}
+  <ul class="plain">
+    {% for account in accounts %}
+    <li><a class="entity" href="{% url 'console:user_action' account.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="user" %}</span><span><strong>{{ account.get_username }}</strong><small>{{ account.email|default:"Sans e-mail" }}</small></span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">Aucun compte.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "console/base.html" %}
+{% block title %}Filtres{% endblock %}
+{% block body_class %}{% if editing or request.GET.sheet %}sheet-open{% endif %}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <p class="kicker">Accueil</p>
+    <h1>Filtres du catalogue</h1>
+    <p class="lead">Ces pastilles illustrées ouvrent le répertoire sur une catégorie. L'image remplace l'icône dessinée.</p>
+  </div>
+  {% if can_edit_filters %}
+  <a class="act peach sheet-only" href="?sheet=1" data-open-sheet><span>Ajouter</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></a>
+  {% endif %}
+</header>
+<div class="editor">
+  <div>
+    {% if items %}
+    <ul class="cards">
+      {% for item in items %}
+      <li class="card">
+        {% if item.image %}<img src="{{ item.image.url }}" alt="">{% else %}<span class="ph">{{ item.get_icon_display }}</span>{% endif %}
+        <div>
+          <strong>{{ item.label }}</strong>
+          <small>{{ item.category }} · {{ item.get_tone_display }} · ordre {{ item.order }}</small>
+        </div>
+        <span class="tag {% if item.is_active %}tag-published{% else %}tag-archived{% endif %}">{% if item.is_active %}Visible{% else %}Masqué{% endif %}</span>
+        <div class="row">
+          {% if can_edit_filters %}
+          <a class="act gold compact" href="?edit={{ item.pk }}"><span>Modifier</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="toggle">
+            <input type="hidden" name="item" value="{{ item.pk }}">
+            <button class="act violet compact" type="submit">
+              <span>{% if item.is_active %}Masquer{% else %}Afficher{% endif %}</span>
+              <i aria-hidden="true">{% include "console/_icon.html" with name="eye-off" %}</i>
+            </button>
+          </form>
+          {% endif %}
+          {% if can_delete_filters %}
+          <form method="post" data-danger="Supprimer le filtre {{ item.label }} ?">{% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="item" value="{{ item.pk }}">
+            <button class="act teal compact" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Aucun filtre. L'accueil affichera alors les catégories sans image.</p>
+    {% endif %}
+  </div>
+  {% if can_edit_filters %}
+  <form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data">
+    <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">
+    {% if editing %}<input type="hidden" name="item" value="{{ editing.pk }}">{% endif %}
+    <h2>{% if editing %}Modifier {{ editing.label }}{% else %}Nouveau filtre{% endif %}</h2>
+    {% include "console/_errors.html" %}
+    <label for="{{ form.label.id_for_label }}">Libellé</label>{{ form.label }}{{ form.label.errors }}
+    <label for="{{ form.category.id_for_label }}">Catégorie</label>{{ form.category }}{{ form.category.errors }}
+    <div class="pair">
+      <div>
+        <label for="{{ form.icon.id_for_label }}">Icône</label>{{ form.icon }}{{ form.icon.errors }}
+      </div>
+      <div>
+        <label for="{{ form.tone.id_for_label }}">Teinte</label>{{ form.tone }}{{ form.tone.errors }}
+      </div>
+    </div>
+    <label for="{{ form.order.id_for_label }}">Ordre</label>{{ form.order }}{{ form.order.errors }}
+    <span class="field-label">Image</span>
+    <label class="drop" {% if editing and editing.image %}data-current="{{ editing.image.url }}"{% endif %}>{{ form.image }}</label>
+    {{ form.image.errors }}
+    <label class="switch">{{ form.is_active }}<span class="knob" aria-hidden="true"></span><span>Affiché sur l'accueil</span></label>
+    <div class="row">
+      <button class="act peach" type="submit">
+        <span>{% if editing %}Enregistrer{% else %}Ajouter{% endif %}</span>
+        <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
+      </button>
+      {% if editing %}
+      <a class="act violet" href="{% url 'console:filters' %}"><span>Annuler</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>
+      {% endif %}
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
