@@ -1,0 +1,29 @@
+{% extends 'base.html' %}{% load hub_tags %}
+{% block title %}Booster {{ application.name }} · Gaboma Hub{% endblock %}
+{% block body_class %}account-studio {% endblock %}
+{% block content %}
+<section class="page-shell studio-shell">
+  <a class="studio-back" href="{% url 'hub:dashboard' %}">{% ui_icon 'back' %} Mes applications</a>
+  <div class="studio-section-head">
+    <h2>Booster {{ application.name }}</h2>
+    <p>Deux façons d'être vu davantage. Le paiement passe par Paiement Mobile.</p>
+  </div>
+  {% if offers %}
+  <div class="boost-offers">
+    {% for offer in offers %}
+    <article class="boost-offer">
+      <h3>{{ offer.title }}</h3>
+      <p>{% if offer.code == "vitrine" %}Votre application rejoint Notre Sélection et En ce moment.{% elif offer.section %}Votre application rejoint la section « {{ offer.section.title }} ».{% else %}Mise en avant sur l'accueil.{% endif %}</p>
+      <p><strong>{{ offer.price }} FCFA</strong> · {{ offer.days }} jour{{ offer.days|pluralize }}</p>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="offer" value="{{ offer.pk }}">
+        <button class="primary-button" type="submit">Payer {{ offer.price }} FCFA</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>Aucune offre de visibilité n'est ouverte pour le moment.</p>
+  {% endif %}
+</section>
+{% endblock %}

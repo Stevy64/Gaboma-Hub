@@ -7,7 +7,7 @@ from typing import TypedDict
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, QuerySet
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -51,9 +51,27 @@ def chart_line(points: list[Point]) -> str:
     return " ".join(coords)
 
 
+def annotate_audience(qs: QuerySet) -> QuerySet:
+    """Consultations, ouvertures, favoris, avis et fin d'abonnement, sans requête par fiche."""
+    return qs.annotate(
+        like_count=Count("favorite", distinct=True),
+        review_total=Count("reviews", filter=Q(reviews__is_visible=True), distinct=True),
+        covered_until=Max(
+            "payments__valid_until",
+            filter=Q(
+                payments__status=Payment.Status.SUCCESS,
+                payments__currency="XAF",
+                payments__verified_at__isnull=False,
+                payments__valid_until__gt=timezone.now(),
+                payments__amount=F("fee_amount"),
+            ),
+        ),
+    )
+
+
 def application_queryset() -> QuerySet:
     return (
-        Application.objects.select_related("category", "submitted_by")
+        annotate_audience(Application.objects.select_related("category", "submitted_by"))
         .annotate(
             covered=Exists(covering_payments(OuterRef("pk"), OuterRef("fee_amount"))),
             waiting_payment=Exists(Payment.objects.filter(application=OuterRef("pk"), status=Payment.Status.PENDING)),
@@ -86,6 +104,39 @@ def payment_label(app: Application) -> str:
     if getattr(app, "waiting_payment", False):
         return "En attente"
     return "À régler"
+
+
+def decorate_app(app: Application) -> Application:
+    """Pastilles de lecture : vert, orange ou rouge, avec une icône."""
+    app.pay_label = payment_label(app)
+    status_meta = {
+        "published": ("ok", "check"),
+        "review": ("wait", "clock"),
+        "draft": ("wait", "pencil"),
+        "rejected": ("bad", "eye-off"),
+        "archived": ("muted", "eye"),
+    }
+    pay_meta = {
+        "À jour": ("ok", "check"),
+        "Offert": ("ok", "sparkles"),
+        "En attente": ("wait", "clock"),
+        "À régler": ("bad", "card"),
+    }
+    app.status_tone, app.status_icon = status_meta.get(app.status, ("muted", "eye"))
+    app.pay_tone, app.pay_icon = pay_meta.get(app.pay_label, ("muted", "card"))
+    until = getattr(app, "covered_until", None)
+    now = timezone.now()
+    if app.is_admin_added:
+        app.cover_tone, app.cover_icon, app.cover_label = "ok", "check", "Offert"
+    elif until and until > now + timedelta(days=30):
+        app.cover_tone, app.cover_icon = "ok", "check"
+        app.cover_label = f"jusqu'au {timezone.localtime(until):%d/%m/%Y}"
+    elif until and until > now:
+        app.cover_tone, app.cover_icon = "wait", "clock"
+        app.cover_label = f"jusqu'au {timezone.localtime(until):%d/%m/%Y}"
+    else:
+        app.cover_tone, app.cover_icon, app.cover_label = "bad", "eye-off", "Aucun"
+    return app
 
 
 def user_queryset():

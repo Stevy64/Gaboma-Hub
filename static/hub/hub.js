@@ -316,7 +316,7 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     closing = false;
     sheet.hidden = true;
     sheet.classList.remove('is-closing');
-    card.classList.remove('is-app-preview');
+    card.classList.remove('is-app-preview', 'is-spotlight');
     if (restore) { restore(); restore = null; }
     body.replaceChildren();
     actions.replaceChildren();
@@ -338,6 +338,7 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     if (!sheet.hidden) { closing = true; finish(); }
     restore = restoreNode || null;
     card.classList.toggle('is-app-preview', variant === 'app-preview');
+    card.classList.toggle('is-spotlight', variant === 'spotlight');
     kicker.textContent = kickerText;
     title.textContent = titleText;
     body.replaceChildren(node);
@@ -347,6 +348,85 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     sheet.querySelector('.hub-sheet-x').focus();
   };
   document.addEventListener('click', (event) => {
+    const spotlight = event.target.closest('[data-spotlight]');
+    if (spotlight) {
+      event.preventDefault();
+      const source = document.querySelector('#spotlight-sheet');
+      if (!source || !source.content) return;
+      const node = source.content.firstElementChild.cloneNode(true);
+      const name = spotlight.getAttribute('data-spotlight-name') || 'votre application';
+      const action = spotlight.getAttribute('data-spotlight-action') || '';
+      node.querySelectorAll('[data-spotlight-app]').forEach((el) => { el.textContent = name; });
+      node.querySelectorAll('form').forEach((form) => { form.action = action; });
+      const pay = node.querySelector('.spotlight-pay');
+      const ready = pay.querySelector('[data-pay-ok]');
+      const showError = (text) => {
+        const error = pay.querySelector('[data-pay-error]');
+        error.textContent = text;
+        error.hidden = !text;
+        if (ready) ready.hidden = true;
+        pay.classList.remove('is-error', 'is-ready');
+        if (text) {
+          void pay.offsetWidth;
+          pay.classList.add('is-error');
+        }
+      };
+      const openPay = () => {
+        showError('');
+        pay.hidden = false;
+        const card = pay.querySelector('.spotlight-pay-card');
+        card.style.animation = 'none';
+        void card.offsetWidth;
+        card.style.animation = '';
+      };
+      node.addEventListener('click', (click) => {
+        const choose = click.target.closest('[data-spotlight-choose]');
+        if (choose) {
+          click.preventDefault();
+          const article = choose.closest('.spotlight-offer');
+          pay.querySelector('[data-pay-title]').textContent = article.dataset.offerTitle || '';
+          pay.querySelector('[data-pay-text]').textContent = article.dataset.offerText || '';
+          pay.querySelector('[data-pay-price]').textContent = article.dataset.offerPrice || '';
+          pay.querySelector('input[name="offer"]').value = article.dataset.offerId || '';
+          pay.querySelector('[data-pay-submit]').textContent = 'Payer ' + (article.dataset.offerAmount || '') + ' FCFA';
+          openPay();
+          return;
+        }
+        if (click.target.closest('[data-spotlight-pay-close]')) {
+          click.preventDefault();
+          pay.hidden = true;
+        }
+      });
+      pay.querySelector('form').addEventListener('submit', async (submit) => {
+        submit.preventDefault();
+        const form = submit.currentTarget;
+        const button = form.querySelector('[data-pay-submit]');
+        button.disabled = true;
+        showError('');
+        try {
+          const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'X-Requested-With': 'fetch' },
+          });
+          const data = await response.json();
+          if (data.checkout_url) {
+            pay.classList.remove('is-error');
+            pay.classList.add('is-ready');
+            if (ready) ready.hidden = false;
+            button.textContent = 'Ouverture…';
+            window.setTimeout(() => location.assign(data.checkout_url), 480);
+            return;
+          }
+          showError(data.message || 'Le paiement n’a pas pu démarrer.');
+        } catch (_) {
+          showError('Le paiement n’a pas pu démarrer. Réessayez dans un instant.');
+        }
+        button.disabled = false;
+      });
+      openSheet({ kickerText: name, titleText: 'Booster', node, variant: 'spotlight' });
+      return;
+    }
     const legal = event.target.closest('[data-legal]');
     if (legal) {
       event.preventDefault();
@@ -430,15 +510,6 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     if (external) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
     return link;
   };
-  const makeChip = (label, iconD, tone) => {
-    const chip = document.createElement('span');
-    chip.className = `app-preview-chip${tone ? ` is-${tone}` : ''}`;
-    if (iconD) chip.append(svgIcon(iconD));
-    const txt = document.createElement('span');
-    txt.textContent = label;
-    chip.append(txt);
-    return chip;
-  };
   document.addEventListener('click', (event) => {
     const preview = event.target.closest('[data-app-preview]');
     if (!preview || event.target.closest('.compact-favorite, .compact-action')) return;
@@ -451,15 +522,9 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     const creator = (preview.dataset.creator || '').trim();
     const city = (preview.dataset.city || '').trim();
     const score = (preview.dataset.score || '').trim();
-    const reviewsCount = Number(preview.dataset.reviews || 0);
-    const ratingText = (preview.dataset.rating || 'À découvrir').trim();
     const openUrl = (preview.dataset.open || '').trim();
     const description = (preview.dataset.description || 'Découvrez cette application gabonaise sur Gaboma Hub.').trim();
     const isPremium = preview.dataset.premium === '1';
-    let hostLabel = '';
-    if (openUrl) {
-      try { hostLabel = new URL(openUrl).hostname.replace(/^www\./, ''); } catch (_) {}
-    }
 
     let photos = [];
     try { photos = JSON.parse(preview.dataset.photos || '[]'); } catch (_) { photos = []; }
@@ -470,102 +535,40 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     const srcFavBtn = preview.querySelector('.compact-favorite .favorite');
 
     const node = document.createElement('div');
-    node.className = 'app-preview';
+    node.className = 'app-preview is-quiet';
 
-    /* 1. Galerie visuelle paginable (inspirée des maquettes mobile) */
+    if (!photos.length) {
+      const coverImg = preview.querySelector('.compact-cover img');
+      if (coverImg && coverImg.getAttribute('src')) photos = [{ url: coverImg.src, caption: name }];
+    }
     const galleryWrap = document.createElement('div');
-    galleryWrap.className = 'app-preview-gallery-wrap';
-
+    galleryWrap.className = `app-preview-gallery-wrap color-${color}`;
     const track = document.createElement('div');
     track.className = 'app-preview-track';
     track.setAttribute('role', 'region');
-    track.setAttribute('aria-label', `Aperçus de ${name}`);
-
-    const makeSlide = (cls) => {
-      const slide = document.createElement('div');
-      slide.className = `app-preview-slide ${cls || ''}`.trim();
-      return slide;
-    };
-
+    track.setAttribute('aria-label', `Images de ${name}`);
     if (photos.length) {
       photos.forEach((item, idx) => {
-        const slide = makeSlide(`is-photo color-${color}`);
+        const slide = document.createElement('div');
+        slide.className = 'app-preview-slide is-photo';
         const img = document.createElement('img');
         img.src = item.url;
-        img.alt = item.caption || `${name} — aperçu ${idx + 1}`;
+        img.alt = item.caption || `${name}, image ${idx + 1}`;
         img.loading = idx === 0 ? 'eager' : 'lazy';
+        img.decoding = 'async';
         slide.append(img);
-        if (item.caption && item.caption !== name) {
-          const cap = document.createElement('span');
-          cap.className = 'app-preview-caption';
-          cap.textContent = item.caption;
-          slide.append(cap);
-        }
         track.append(slide);
       });
     } else {
-      const s1 = makeSlide(`is-showcase color-${color}`);
-      const sheen = document.createElement('span');
-      sheen.className = 'app-preview-pattern';
-      sheen.setAttribute('aria-hidden', 'true');
-      const cardMock = document.createElement('div');
-      cardMock.className = 'app-preview-showcase-card';
-      const emb = document.createElement('div');
-      emb.className = 'app-preview-showcase-emblem';
-      if (srcIcon) emb.append(srcIcon.cloneNode(true));
-      const mockMeta = document.createElement('div');
-      mockMeta.className = 'app-preview-showcase-meta';
-      const mockTitle = document.createElement('strong');
-      mockTitle.textContent = name;
-      const mockCat = document.createElement('span');
-      mockCat.textContent = category;
-      mockMeta.append(mockTitle, mockCat);
-      cardMock.append(emb, mockMeta);
-      s1.append(sheen, cardMock);
-      track.append(s1);
+      const slide = document.createElement('div');
+      slide.className = 'app-preview-slide is-visual';
+      const frame = document.createElement('div');
+      frame.className = 'app-preview-frame';
+      if (srcIcon) frame.append(srcIcon.cloneNode(true));
+      slide.append(frame);
+      track.append(slide);
     }
-
-    if (track.children.length < 2) {
-      const s2 = makeSlide(`is-card-slide color-${color}`);
-      const mock = document.createElement('div');
-      mock.className = 'app-preview-mini-ui';
-      const mockTop = document.createElement('div');
-      mockTop.className = 'app-preview-mini-top';
-      const miniEmb = document.createElement('div');
-      miniEmb.className = 'app-preview-mini-icon';
-      if (srcIcon) miniEmb.append(srcIcon.cloneNode(true));
-      const miniTitleBox = document.createElement('div');
-      const miniName = document.createElement('strong');
-      miniName.textContent = name;
-      const miniSub = document.createElement('small');
-      miniSub.textContent = hostLabel || (city ? `${category} · ${city}` : category);
-      miniTitleBox.append(miniName, miniSub);
-      mockTop.append(miniEmb, miniTitleBox);
-      const miniQuote = document.createElement('p');
-      miniQuote.className = 'app-preview-mini-desc';
-      miniQuote.textContent = description;
-      const miniFoot = document.createElement('div');
-      miniFoot.className = 'app-preview-mini-foot';
-      miniFoot.append(
-        makeChip(score ? `${score} / 5` : 'Nouveauté', 'M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.9L12 16.4 6.7 19.2l1-5.9-4.2-4.1 5.9-.9L12 3Z', 'gold'),
-        makeChip(city || 'Gabon', 'M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10ZM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')
-      );
-      mock.append(mockTop, miniQuote, miniFoot);
-      s2.append(mock);
-      track.append(s2);
-    }
-
     galleryWrap.append(track);
-
-    if (isPremium) {
-      const badge = document.createElement('span');
-      badge.className = 'app-preview-premium';
-      badge.append(svgIcon('M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.9L12 16.4 6.7 19.2l1-5.9-4.2-4.1 5.9-.9L12 3Z'));
-      const badgeTxt = document.createElement('span');
-      badgeTxt.textContent = 'Premium';
-      badge.append(badgeTxt);
-      galleryWrap.append(badge);
-    }
 
     if (srcFavBtn) {
       const favBtn = document.createElement('button');
@@ -586,117 +589,63 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
       galleryWrap.append(favBtn);
     }
 
-    const totalSlides = track.children.length;
-    const pagerBar = document.createElement('div');
-    pagerBar.className = 'app-preview-pager';
-
-    if (totalSlides > 1) {
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'app-preview-arrow is-prev';
-      prevBtn.setAttribute('aria-label', 'Photo précédente');
-      prevBtn.append(svgIcon('M15 18l-6-6 6-6'));
-
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'app-preview-arrow is-next';
-      nextBtn.setAttribute('aria-label', 'Photo suivante');
-      nextBtn.append(svgIcon('M9 18l6-6-6-6'));
-
-      const counter = document.createElement('span');
-      counter.className = 'app-preview-counter';
-      counter.textContent = `1 / ${totalSlides}`;
-
-      const dots = [];
-      let currentSlide = 0;
-
-      const updatePager = (index) => {
-        currentSlide = Math.max(0, Math.min(totalSlides - 1, index));
-        counter.textContent = `${currentSlide + 1} / ${totalSlides}`;
-        prevBtn.disabled = currentSlide === 0;
-        nextBtn.disabled = currentSlide === totalSlides - 1;
-        dots.forEach((dot, i) => {
-          dot.classList.toggle('is-active', i === currentSlide);
-          dot.setAttribute('aria-current', i === currentSlide ? 'true' : 'false');
-        });
-      };
-
-      const goToSlide = (index) => {
-        const clamped = Math.max(0, Math.min(totalSlides - 1, index));
-        const width = track.clientWidth || 1;
-        track.scrollTo({ left: clamped * width, behavior: 'smooth' });
-        updatePager(clamped);
-      };
-
-      for (let i = 0; i < totalSlides; i += 1) {
+    const slideCount = track.children.length;
+    if (slideCount > 1) {
+      const dots = document.createElement('div');
+      dots.className = 'app-preview-dots';
+      const dotBtns = [...track.children].map((_, idx) => {
         const dot = document.createElement('button');
         dot.type = 'button';
-        dot.className = `app-preview-dot${i === 0 ? ' is-active' : ''}`;
-        dot.setAttribute('aria-label', `Aperçu ${i + 1} sur ${totalSlides}`);
-        dot.addEventListener('click', () => goToSlide(i));
-        dots.push(dot);
-        pagerBar.append(dot);
-      }
-
-      prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
-      nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+        dot.className = idx === 0 ? 'is-active' : '';
+        dot.setAttribute('aria-label', `Image ${idx + 1}`);
+        dots.append(dot);
+        return dot;
+      });
       let scrollTimer = 0;
       track.addEventListener('scroll', () => {
         window.clearTimeout(scrollTimer);
         scrollTimer = window.setTimeout(() => {
           const width = track.clientWidth || 1;
-          updatePager(Math.round(track.scrollLeft / width));
-        }, 45);
+          const index = Math.round(track.scrollLeft / width);
+          dotBtns.forEach((dot, i) => dot.classList.toggle('is-active', i === index));
+        }, 40);
       }, { passive: true });
-
-      galleryWrap.append(prevBtn, nextBtn, counter);
-      updatePager(0);
+      galleryWrap.append(dots);
     }
 
-    /* 2. Corps unique, clair et scannable (zéro surcharge d'onglets) */
+    const characterSrc = sheet.dataset.creatorWelcome || '';
     const bodyPad = document.createElement('div');
     bodyPad.className = 'app-preview-body';
-
-    const headRow = document.createElement('div');
-    headRow.className = 'app-preview-title-row';
-    const titleLeft = document.createElement('div');
-    titleLeft.className = 'app-preview-title-left';
+    const copyCol = document.createElement('div');
+    copyCol.className = 'app-preview-copycol';
     const h = document.createElement('h3');
     h.className = 'app-preview-name';
     h.textContent = name;
-    titleLeft.append(h);
-    const catPill = document.createElement('span');
-    catPill.className = 'app-preview-cat-pill';
-    catPill.textContent = category;
-    headRow.append(titleLeft, catPill);
-
+    const catLine = document.createElement('p');
+    catLine.className = 'app-preview-cat';
+    catLine.textContent = category;
     const copy = document.createElement('p');
     copy.className = 'app-preview-copy';
     copy.textContent = description;
+    const meta = document.createElement('p');
+    meta.className = 'app-preview-line';
+    const bits = [];
+    if (isPremium) bits.push('Sélection Premium');
+    bits.push(score ? `${score} / 5` : 'Nouveau');
+    bits.push(creator || city || 'Gabon');
+    meta.textContent = bits.join('  ·  ');
+    copyCol.append(h, catLine, copy, meta);
+    bodyPad.append(copyCol);
+    if (characterSrc) {
+      const figure = document.createElement('img');
+      figure.className = 'app-preview-character';
+      figure.src = characterSrc;
+      figure.alt = '';
+      figure.decoding = 'async';
+      bodyPad.append(figure);
+    }
 
-    const factsRow = document.createElement('div');
-    factsRow.className = 'app-preview-facts';
-    const facts = [
-      { k: 'Avis', v: score ? `★ ${score}` : 'Nouveau', tone: 'gold' },
-      { k: 'Créateur', v: creator || city || 'Gabon' },
-      { k: 'Accès', v: hostLabel || 'Bientôt' },
-    ];
-    facts.forEach((item) => {
-      const cell = document.createElement('div');
-      cell.className = `app-preview-fact${item.tone ? ` is-${item.tone}` : ''}`;
-      const k = document.createElement('span');
-      k.textContent = item.k;
-      const v = document.createElement('strong');
-      v.textContent = item.v;
-      cell.append(k, v);
-      factsRow.append(cell);
-    });
-
-    bodyPad.append(headRow, copy, factsRow);
-
-    node.append(galleryWrap);
-    if (totalSlides > 1) node.append(pagerBar);
-    node.append(bodyPad);
+    node.append(galleryWrap, bodyPad);
 
     const buttons = openUrl
       ? [
@@ -733,6 +682,40 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   };
   card.addEventListener('pointerup', endDrag);
   card.addEventListener('pointercancel', endDrag);
+})();
+
+// Résultats de recherche : les cartes hors écran attendent d'approcher avant de s'afficher.
+(() => {
+  const grid = document.querySelector('#app-catalogue.is-feed-grid');
+  if (!grid || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const card = entry.target;
+      card.querySelectorAll('img[data-lazy-src]').forEach((img) => {
+        if (!img.getAttribute('src')) img.src = img.dataset.lazySrc;
+        img.removeAttribute('data-lazy-src');
+      });
+      card.classList.remove('is-lazy');
+      observer.unobserve(card);
+    });
+  }, { rootMargin: '280px 0px' });
+  const arm = (root) => {
+    (root || grid).querySelectorAll('.app-card:not([data-lazy-armed])').forEach((card) => {
+      card.dataset.lazyArmed = '1';
+      const box = card.getBoundingClientRect();
+      const near = box.top < window.innerHeight + 280 && box.bottom > -40;
+      if (near) return;
+      card.querySelectorAll('img[src]').forEach((img) => {
+        img.dataset.lazySrc = img.getAttribute('src');
+        img.removeAttribute('src');
+      });
+      card.classList.add('is-lazy');
+      observer.observe(card);
+    });
+  };
+  window.hubArmLazyCards = arm;
+  arm(grid);
 })();
 
 // Le répertoire charge la suite au fil du scroll, comme un flux d'actualité.
@@ -802,6 +785,7 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
         frag.append(item);
       });
       grid.append(frag);
+      if (window.hubArmLazyCards) window.hubArmLazyCards(grid);
       pagesLoaded += 1;
       next = box.querySelector('.catalogue-meta')?.dataset.next || '';
       updateMeta();
@@ -850,6 +834,7 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   const apply = (compact) => {
     header.classList.toggle('is-compact', compact);
     document.body.classList.toggle('is-header-compact', compact);
+    document.body.classList.toggle('is-studio-compact', compact && document.body.classList.contains('account-studio'));
   };
   const update = () => {
     const y = Math.max(0, window.scrollY);
@@ -1665,6 +1650,86 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   };
   bindAuthTabs(document);
 
+  const listingRail = document.querySelector('.app-detail.listing .listing-rail');
+  const listingViewer = document.querySelector('.app-detail.listing .listing-viewer');
+  if (listingRail && listingViewer) {
+    const shots = [...listingRail.querySelectorAll('[data-listing-shot]')];
+    const viewImg = listingViewer.querySelector('img');
+    const viewCaption = listingViewer.querySelector('.listing-viewer-caption');
+    let shotIndex = 0;
+    const showShot = (index, animate) => {
+      if (!shots.length || !viewImg) return;
+      shotIndex = (index + shots.length) % shots.length;
+      const shot = shots[shotIndex];
+      const source = shot.querySelector('img');
+      viewImg.src = shot.dataset.full || source?.src || '';
+      viewImg.alt = source?.alt || '';
+      if (viewCaption) viewCaption.textContent = viewImg.alt;
+      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        viewImg.classList.remove('is-swap');
+        void viewImg.offsetWidth;
+        viewImg.classList.add('is-swap');
+      }
+      listingViewer.querySelectorAll('.listing-viewer-nav').forEach((button) => {
+        button.hidden = shots.length < 2;
+      });
+    };
+    shots.forEach((shot, index) => {
+      shot.addEventListener('click', () => {
+        showShot(index);
+        listingViewer.showModal?.();
+      });
+    });
+    listingViewer.querySelector('[data-listing-close]')?.addEventListener('click', () => listingViewer.close?.());
+    listingViewer.querySelector('[data-listing-prev]')?.addEventListener('click', () => showShot(shotIndex - 1, true));
+    listingViewer.querySelector('[data-listing-next]')?.addEventListener('click', () => showShot(shotIndex + 1, true));
+    listingViewer.addEventListener('click', (event) => {
+      if (event.target === listingViewer) listingViewer.close?.();
+    });
+    const pos = document.querySelector('.app-detail.listing [data-listing-pos]');
+    const markShot = () => {
+      if (!pos || shots.length < 2) return;
+      const railBox = listingRail.getBoundingClientRect();
+      let current = 0;
+      shots.forEach((shot, index) => {
+        if (shot.getBoundingClientRect().left < railBox.left + railBox.width * 0.4) current = index;
+      });
+      pos.hidden = false;
+      pos.textContent = `${current + 1} / ${shots.length} · `;
+    };
+    listingRail.addEventListener('scroll', markShot, { passive: true });
+    markShot();
+    listingRail.addEventListener('wheel', (event) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const max = listingRail.scrollWidth - listingRail.clientWidth;
+      if (max <= 1) return;
+      const goingNext = event.deltaY > 0 && listingRail.scrollLeft < max - 1;
+      const goingPrev = event.deltaY < 0 && listingRail.scrollLeft > 1;
+      if (!goingNext && !goingPrev) return;
+      listingRail.scrollLeft += event.deltaY;
+      event.preventDefault();
+    }, { passive: false });
+  }
+
+  document.querySelectorAll('.app-detail.listing .about-app, .app-detail.listing .reviews-section').forEach((section) => {
+    window.setTimeout(() => {
+      const box = section.getBoundingClientRect();
+      const onScreen = box.top < window.innerHeight * 0.92 && box.bottom > 24;
+      if (onScreen && parseFloat(getComputedStyle(section).opacity) < 0.08) section.style.animation = 'none';
+    }, 500);
+  });
+
+  const stickyCta = document.querySelector('.detail-sticky-cta');
+  const mainCta = document.querySelector('.detail-actions .primary-button');
+  if (stickyCta && mainCta && 'IntersectionObserver' in window) {
+    const ctaObs = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      const passed = !entry.isIntersecting && entry.boundingClientRect.top < 120;
+      stickyCta.classList.toggle('is-visible', passed);
+    }, { rootMargin: '-64px 0px 0px 0px', threshold: 0 });
+    ctaObs.observe(mainCta);
+  }
+
   if (!document.body.classList.contains('is-guest')) return;
   const dialog = document.querySelector('#hub-auth');
   const body = document.querySelector('#hub-auth-body');
@@ -1726,18 +1791,6 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !dialog.hidden) close();
   });
-
-  /* Fiche app mobile : affiche le sticky CTA uniquement quand le bouton principal a défilé hors écran */
-  const stickyCta = document.querySelector('.detail-sticky-cta');
-  const mainCta = document.querySelector('.detail-actions .primary-button');
-  if (stickyCta && mainCta && 'IntersectionObserver' in window) {
-    const ctaObs = new IntersectionObserver((entries) => {
-      const entry = entries[0];
-      const passed = !entry.isIntersecting && entry.boundingClientRect.top < 120;
-      stickyCta.classList.toggle('is-visible', passed);
-    }, { rootMargin: '-64px 0px 0px 0px', threshold: 0 });
-    ctaObs.observe(mainCta);
-  }
 
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -2124,6 +2177,33 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     });
   });
   root.querySelector('[data-studio-nav="3"]')?.addEventListener('pointerdown', () => moveGlider(3));
+  const rows = [...root.querySelectorAll('[data-studio-row]')];
+  const query = root.querySelector('[data-studio-query]');
+  const chips = [...root.querySelectorAll('[data-studio-status]')];
+  const none = root.querySelector('[data-studio-none]');
+  if (rows.length && query && chips.length) {
+    let status = '';
+    const applyRows = () => {
+      const text = query.value.trim().toLowerCase();
+      let shown = 0;
+      rows.forEach((row) => {
+        const matchStatus = !status || row.dataset.status === status;
+        const matchName = !text || (row.dataset.name || '').includes(text);
+        const visible = matchStatus && matchName;
+        row.hidden = !visible;
+        if (visible) shown += 1;
+      });
+      if (none) none.hidden = shown !== 0;
+    };
+    query.addEventListener('input', applyRows);
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        status = chip.dataset.studioStatus || '';
+        chips.forEach((item) => item.classList.toggle('is-on', item === chip));
+        applyRows();
+      });
+    });
+  }
   document.querySelector('#hub-logout-confirm')?.addEventListener('close', () => {
     const active = root.querySelector('a[data-studio-tab].is-active');
     moveGlider(Number(active?.getAttribute('data-studio-nav') || 0));
@@ -2186,32 +2266,50 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   if (!root || !form) return;
   const steps = [...form.querySelectorAll('[data-step]')];
   const jumps = [...root.querySelectorAll('[data-step-jump]')];
+  const dialog = root.querySelector('[data-journey-dialog]');
   const errored = steps.findIndex((step) => step.querySelector('.errorlist:not(:empty), .errorlist li'));
   let index = errored > 0 ? errored : 0;
   let busy = false;
+  let closingDialog = false;
   const applyMeta = () => {
     root.setAttribute('data-journey-index', String(index));
     root.style.setProperty('--journey-p', String(index / Math.max(1, steps.length - 1)));
-    root.classList.remove('is-tide-bounce');
-    void root.offsetWidth;
-    if (index > 0) root.classList.add('is-tide-bounce');
     jumps.forEach((btn, i) => {
       btn.classList.toggle('is-done', i < index);
       btn.setAttribute('aria-current', i === index ? 'step' : 'false');
     });
   };
-  const show = (next, scroll, instant) => {
+  const syncDialog = (to) => {
+    if (!dialog) return;
+    if (to > 0) {
+      if (!dialog.open) dialog.showModal();
+      dialog.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    if (dialog.open) {
+      closingDialog = true;
+      dialog.close();
+      closingDialog = false;
+    }
+  };
+  const place = (to) => {
+    steps.forEach((step, i) => {
+      const visible = i === 0 || i === to;
+      step.hidden = !visible;
+      step.classList.toggle('is-active', i === to);
+      step.classList.remove('is-leaving', 'is-entering', 'from-left', 'from-right', 'to-left', 'to-right');
+    });
+  };
+  const show = (next, instant) => {
     const to = Math.max(0, Math.min(steps.length - 1, next));
     const from = index;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (instant || reduce || from === to) {
+    const opening = from === 0 || to === 0;
+    if (instant || reduce || from === to || opening) {
       index = to;
-      steps.forEach((step, i) => {
-        step.hidden = i !== to;
-        step.classList.toggle('is-active', i === to);
-        step.classList.remove('is-leaving', 'is-entering', 'from-left', 'from-right', 'to-left', 'to-right');
-      });
+      place(to);
       applyMeta();
+      syncDialog(to);
       return;
     }
     if (busy) return;
@@ -2228,13 +2326,13 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     incoming.classList.remove('from-right', 'from-left');
     index = to;
     applyMeta();
-    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    dialog?.scrollTo({ top: 0, behavior: 'auto' });
     window.setTimeout(() => {
-      current.hidden = true;
+      if (current !== steps[0]) current.hidden = true;
       current.classList.remove('is-leaving', 'to-left', 'to-right');
       incoming.classList.remove('is-entering');
       busy = false;
-    }, 460);
+    }, 240);
   };
   const stepOk = (step) => {
     const fields = [...step.querySelectorAll('input, select, textarea')];
@@ -2251,10 +2349,10 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   form.addEventListener('click', (event) => {
     if (event.target.closest('[data-step-next]')) {
       event.preventDefault();
-      if (stepOk(steps[index])) show(index + 1, true);
+      if (stepOk(steps[index])) show(index + 1);
     } else if (event.target.closest('[data-step-prev]')) {
       event.preventDefault();
-      show(index - 1, true);
+      show(index - 1);
     }
   });
   jumps.forEach((btn) => {
@@ -2267,5 +2365,12 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
       show(target, true);
     });
   });
-  show(index, false, true);
+  dialog?.querySelector('[data-journey-close]')?.addEventListener('click', () => dialog.close());
+  dialog?.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog?.addEventListener('close', () => {
+    if (!closingDialog && index > 0) show(0, true);
+  });
+  show(index, true);
 })();

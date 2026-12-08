@@ -1,14 +1,144 @@
-{% extends 'base.html' %}{% load hub_tags %}{% block title %}{{ seo_title }}{% endblock %}{% block meta_description %}{{ seo_description }}{% endblock %}{% block og_title %}{{ seo_title }}{% endblock %}{% block og_description %}{{ seo_description }}{% endblock %}{% block content %}
-<section class="page-shell app-detail"><a class="back-link" href="{% url 'hub:home' %}#applications">{% ui_icon 'back' %} Explorer les applications</a>
-<div class="detail-banner color-{{ application.color }}">{% if application.banner %}<img src="{{ application.banner.url }}" alt="Bannière de {{ application.name }}" width="1600" height="900" fetchpriority="high" decoding="async">{% else %}<span class="banner-pattern" aria-hidden="true"></span><span class="detail-banner-name">{{ application.name }}</span>{% endif %}</div>
-<div class="detail-layout"><div class="detail-main"><div class="detail-summary"><div class="detail-identity">{% include 'hub/_icon.html' with app=application %}<div><p class="eyebrow">{{ application.category.name }}</p><h1>{{ application.name }}</h1>{% if application.creator_name %}<p class="creator-byline">Par <strong>{{ application.creator_name }}</strong>{% if application.creator_city %} · {{ application.creator_city }}{% endif %}</p>{% endif %}</div></div>
-<div class="app-facts"><a href="#avis">{% if review_stats.count %}<strong>{{ review_stats.average|floatformat:1 }} <span class="rating-star">★</span></strong><span>{{ review_stats.count }} avis</span>{% else %}<strong>À découvrir</strong><span>Soyez le premier à noter</span>{% endif %}</a><div><strong>Application web</strong><span>Accès depuis votre navigateur</span></div></div>
-<p class="detail-intro">{{ application.description }}</p><div class="detail-actions">{% if application.website_url %}<a class="primary-button button-link" href="{% url 'hub:open-app' application.slug %}" target="_blank" rel="noopener noreferrer">Ouvrir l'application {% ui_icon 'external' %}</a><p class="fine-print detail-terms">Gaboma Hub présente cette application. En l'ouvrant, vous quittez le répertoire : son éditeur et ses propres conditions s'appliquent. <a href="{% url 'hub:terms' %}" data-legal="terms">Nos conditions</a></p>{% else %}<span class="notice">Adresse à venir</span>{% endif %}{% if user.is_authenticated %}<form method="post" action="{% url 'hub:favorite' application.public_id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="secondary-button favorite{% if is_favorite %} is-favorite{% endif %}" type="submit" data-name="{{ application.name }}" aria-pressed="{% if is_favorite %}true{% else %}false{% endif %}">{% ui_icon 'heart' %} <span class="favorite-label">{% if is_favorite %}Dans mes favoris{% else %}Ajouter aux favoris{% endif %}</span></button></form>{% else %}<a class="creator-link" href="{% url 'login' %}?next={{ request.path|urlencode }}">{% ui_icon 'heart' %} Ajouter aux favoris</a>{% endif %}</div>
-</div><nav class="detail-section-nav" aria-label="Sections de la fiche"><a href="#a-propos">{% ui_icon 'text' %}Présentation</a><a href="#avis">{% ui_icon 'star' %}Notes et avis <span>{{ review_stats.count }}</span></a></nav><section id="a-propos" class="about-app"><h2>À propos de cette app</h2>{% if application.about %}<div class="prose">{{ application.about|linebreaks }}</div>{% else %}<p>{{ application.description }}</p>{% endif %}<p class="fine-print">Les informations de la fiche sont fournies par le déposant. L'application et son service sont gérés par leur éditeur.</p></section>
-<section id="avis" class="reviews-section"><div class="review-heading"><h2>Notes et avis</h2><a href="#donner-avis">{% ui_icon 'edit' %}Donner mon avis</a></div><div class="review-overview"><div class="rating-total">{% if review_stats.count %}<strong>{{ review_stats.average|floatformat:1 }}</strong><span class="rating-star">★ / 5</span><small>{{ review_stats.count }} avis</small>{% else %}<strong>—</strong><small>Aucun avis pour le moment</small>{% endif %}</div><div class="rating-bars">{% for bar in review_bars %}<div><span>{{ bar.rating }}</span><div class="rating-track"><span style="width:{{ bar.percent }}%"></span></div><span>{{ bar.count }}</span></div>{% endfor %}</div></div>
-{% for review in review_page %}<article class="review-item"><div class="review-author"><span class="review-avatar" aria-hidden="true">{{ review.user.username|first|upper }}</span><div><strong>{{ review.user.username }}</strong><span class="review-date">{{ review.updated_at|date:'j M Y' }}</span></div><span class="review-stars" aria-label="{{ review.rating }} sur 5">{{ review.stars }}</span></div>{% if review.comment %}<div class="review-comment">{{ review.comment|linebreaks }}</div>{% else %}<p class="fine-print">Cet utilisateur a laissé une note sans commentaire.</p>{% endif %}</article>{% empty %}<div class="review-empty"><span aria-hidden="true">✧</span><h3>Votre expérience compte.</h3><p>Vous avez essayé cette app ? Aidez la communauté à la découvrir.</p></div>{% endfor %}
-{% if review_page.has_other_pages %}<nav class="review-pagination" aria-label="Pages des avis">{% if review_page.has_previous %}<a href="?page={{ review_page.previous_page_number }}#avis">{% ui_icon 'back' %} Précédents</a>{% endif %}<span>{{ review_page.number }} / {{ review_page.paginator.num_pages }}</span>{% if review_page.has_next %}<a href="?page={{ review_page.next_page_number }}#avis">Suivants →</a>{% endif %}</nav>{% endif %}
-<div id="donner-avis" class="review-compose">{% if user.is_authenticated %}{% if own_review and not own_review.is_visible %}<p class="notice">Votre avis a été masqué par la modération. Contactez l'administration pour son réexamen.</p>{% else %}<h3>{% if own_review %}Modifier mon avis{% else %}Et vous, qu'en pensez-vous ?{% endif %}</h3><form class="hub-form" method="post" action="{% url 'hub:review' application.slug %}">{% csrf_token %}<fieldset class="rating-picker"><legend>{% ui_icon 'star' %} Votre note</legend>{{ review_form.rating }}{{ review_form.rating.errors }}</fieldset><div class="field"><label for="{{ review_form.comment.id_for_label }}">{% ui_icon 'message' %}Votre commentaire <span>(facultatif)</span></label>{{ review_form.comment }}{{ review_form.comment.errors }}</div><p class="fine-print">Un avis par personne et par application, modifiable à tout moment. Restez respectueux et partagez votre expérience, sans information personnelle.</p><button class="primary-button" type="submit">{% ui_icon 'message' %}{% if own_review %}Mettre à jour mon avis{% else %}Publier mon avis{% endif %}</button></form>{% endif %}{% if own_review %}<form method="post" action="{% url 'hub:delete-review' application.slug %}" class="delete-review">{% csrf_token %}<button type="submit" class="text-button">{% ui_icon 'trash' %}Supprimer mon avis</button></form>{% endif %}{% else %}<h3>Rejoignez la conversation.</h3><p>Connectez-vous pour noter une application ou partager votre expérience.</p><a class="primary-button button-link" href="{% url 'login' %}?next={{ request.path|urlencode }}%23donner-avis">Se connecter pour donner mon avis</a>{% endif %}</div></section></div>
-<aside class="detail-sidebar"><p class="eyebrow">DÉCOUVRIR, EN CONFIANCE</p><h2>Un lien direct.<br>Une nouvelle possibilité.</h2><p>Gaboma Hub réunit des applications et vous redirige vers leur site.</p><ul><li>Consultez la présentation de l'app.</li><li>Explorez le service chez son éditeur.</li><li>Revenez partager votre avis.</li></ul>{% if application.creator_city %}<div class="creator-location">↗ {{ application.creator_city }}</div>{% endif %}<a href="{% url 'hub:submit' %}">Vous créez une app ? Rejoignez-nous →</a></aside></div></section>
-{% if application.website_url %}<div class="detail-sticky-cta" aria-label="Ouvrir rapidement"><div class="detail-sticky-copy"><strong>{{ application.name }}</strong><span>Prête à l'ouvrir</span></div><a class="primary-button button-link" href="{% url 'hub:open-app' application.slug %}" target="_blank" rel="noopener noreferrer">Ouvrir {% ui_icon 'external' %}</a></div>{% endif %}
+{% extends 'base.html' %}{% load hub_tags static %}
+{% block title %}{{ seo_title }}{% endblock %}
+{% block meta_description %}{{ seo_description }}{% endblock %}
+{% block og_title %}{{ seo_title }}{% endblock %}
+{% block og_description %}{{ seo_description }}{% endblock %}
+{% block content %}
+<section class="page-shell app-detail listing">
+  <a class="listing-back" href="{% url 'hub:home' %}#applications">{% ui_icon 'back' %} Applications</a>
+
+  <header class="listing-identity">
+    <div class="listing-mark">{% include 'hub/_icon.html' with app=application %}</div>
+    <div class="listing-id">
+      <h1>{{ application.name }}</h1>
+      <p class="listing-kicker">{{ application.category.name }}{% if application.creator_city %} · {{ application.creator_city }}{% endif %}</p>
+      <p class="listing-by">
+        {% if application.creator_name %}Par {{ application.creator_name }} · {% endif %}
+        {% if review_stats.count %}★ {{ review_stats.average|floatformat:1 }} · {{ review_stats.count }} avis{% else %}À découvrir{% endif %}
+      </p>
+    </div>
+  </header>
+
+  {% if application.banner or application.photos.all %}
+  <div class="listing-gallery color-{{ application.color }}">
+    <div class="listing-rail" tabindex="0" aria-label="Visuels de {{ application.name }}">
+      {% if application.banner %}
+      <button type="button" class="listing-shot is-banner" data-listing-shot data-full="{{ application.banner.url }}" aria-label="Bannière de {{ application.name }}">
+        <img src="{{ application.banner.url }}" alt="Bannière de {{ application.name }}" width="1600" height="900" fetchpriority="high" decoding="async">
+      </button>
+      {% endif %}
+      {% for photo in application.photos.all %}
+      <button type="button" class="listing-shot" data-listing-shot data-full="{{ photo.image.url }}" aria-label="{{ photo.caption|default:application.name }}">
+        <img src="{{ photo.image.url }}" alt="{{ photo.caption|default:application.name }}" width="720" height="1280" loading="lazy" decoding="async">
+      </button>
+      {% endfor %}
+    </div>
+    <p class="listing-count"><span data-listing-pos hidden></span>{% if application.banner and application.photos.all %}Bannière · {{ application.photos.all|length }} photo{{ application.photos.all|length|pluralize }}{% elif application.banner %}Bannière{% else %}{{ application.photos.all|length }} photo{{ application.photos.all|length|pluralize }}{% endif %}</p>
+  </div>
+  {% endif %}
+
+  <div class="listing-layout">
+    <div class="listing-main">
+      <div class="listing-story">
+        <p class="listing-lead">{{ application.description }}</p>
+        {% if application.is_premium %}
+        <img class="listing-character" src="{% static 'hub/images/gaboma-welcome-creator.png' %}" alt="" width="168" height="224">
+        {% elif application.website_url %}
+        <img class="listing-character is-plate" src="{% static 'hub/images/gaboma-auth-creator.jpg' %}" alt="" width="168" height="224">
+        {% else %}
+        <img class="listing-character is-plate" src="{% static 'hub/images/gaboma-hero-creator.jpg' %}" alt="" width="168" height="224">
+        {% endif %}
+      </div>
+      <div class="detail-actions">
+        {% if application.website_url %}
+        <a class="primary-button button-link pill-action" href="{% url 'hub:open-app' application.slug %}" target="_blank" rel="noopener noreferrer"><span>Ouvrir l'application</span><span class="pill-action-ico" aria-hidden="true">{% ui_icon 'external' %}</span></a>
+        {% else %}
+        <span class="notice">Adresse à venir</span>
+        {% endif %}
+        {% if user.is_authenticated %}
+        <form method="post" action="{% url 'hub:favorite' application.public_id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="secondary-button favorite{% if is_favorite %} is-favorite{% endif %}" type="submit" data-name="{{ application.name }}" aria-pressed="{% if is_favorite %}true{% else %}false{% endif %}">{% ui_icon 'heart' %} <span class="favorite-label">{% if is_favorite %}Dans mes favoris{% else %}Ajouter aux favoris{% endif %}</span></button></form>
+        {% else %}
+        <a class="listing-save" href="{% url 'login' %}?next={{ request.path|urlencode }}">{% ui_icon 'heart' %} Ajouter aux favoris</a>
+        {% endif %}
+      </div>
+
+      <section id="a-propos" class="about-app">
+        <h2>À propos</h2>
+        {% if application.about %}<div class="prose">{{ application.about|linebreaks }}</div>{% endif %}
+        <p class="fine-print">Les informations viennent du déposant. Le service est géré par son éditeur.</p>
+      </section>
+
+      <section id="avis" class="reviews-section">
+        <div class="review-heading"><h2>Avis</h2><a href="#donner-avis">Donner mon avis</a></div>
+        <div class="review-overview">
+          <div class="rating-total">{% if review_stats.count %}<strong>{{ review_stats.average|floatformat:1 }}</strong><span class="rating-star">★</span><small>{{ review_stats.count }} avis</small>{% else %}<strong>—</strong><small>Aucun avis pour le moment</small>{% endif %}</div>
+          <div class="rating-bars">{% for bar in review_bars %}<div><span>{{ bar.rating }}</span><div class="rating-track"><span style="width:{{ bar.percent }}%"></span></div></div>{% endfor %}</div>
+        </div>
+        {% for review in review_page %}
+        <article class="review-item">
+          <div class="review-author"><span class="review-avatar" aria-hidden="true">{{ review.user.username|first|upper }}</span><div><strong>{{ review.user.username }}</strong><span class="review-date">{{ review.updated_at|date:'j M Y' }}</span></div><span class="review-stars" aria-label="{{ review.rating }} sur 5">{{ review.stars }}</span></div>
+          {% if review.comment %}<div class="review-comment">{{ review.comment|linebreaks }}</div>{% else %}<p class="fine-print">Note sans commentaire.</p>{% endif %}
+        </article>
+        {% empty %}
+        <div class="review-empty"><h3>Pas encore d'avis.</h3><p>Vous avez essayé cette application ? Dites ce que vous en pensez.</p></div>
+        {% endfor %}
+        {% if review_page.has_other_pages %}
+        <nav class="review-pagination" aria-label="Pages des avis">{% if review_page.has_previous %}<a href="?page={{ review_page.previous_page_number }}#avis">{% ui_icon 'back' %} Précédents</a>{% endif %}<span>{{ review_page.number }} / {{ review_page.paginator.num_pages }}</span>{% if review_page.has_next %}<a href="?page={{ review_page.next_page_number }}#avis">Suivants →</a>{% endif %}</nav>
+        {% endif %}
+        <div id="donner-avis" class="review-compose">
+          {% if user.is_authenticated %}
+            {% if own_review and not own_review.is_visible %}
+            <p class="notice">Votre avis a été masqué par la modération. Contactez l'administration pour son réexamen.</p>
+            {% else %}
+            <h3>{% if own_review %}Modifier mon avis{% else %}Votre avis{% endif %}</h3>
+            <form class="hub-form" method="post" action="{% url 'hub:review' application.slug %}">{% csrf_token %}
+              <fieldset class="rating-picker"><legend>Votre note</legend>{{ review_form.rating }}{{ review_form.rating.errors }}</fieldset>
+              <div class="field"><label for="{{ review_form.comment.id_for_label }}">Commentaire <span>(facultatif)</span></label>{{ review_form.comment }}{{ review_form.comment.errors }}</div>
+              <p class="fine-print">Un avis par personne, modifiable ensuite. Restez sur votre expérience, sans information personnelle.</p>
+              <button class="primary-button pill-action" type="submit"><span>{% if own_review %}Mettre à jour{% else %}Publier{% endif %}</span><span class="pill-action-ico" aria-hidden="true">{% ui_icon 'arrow' %}</span></button>
+            </form>
+            {% endif %}
+            {% if own_review %}<form method="post" action="{% url 'hub:delete-review' application.slug %}" class="delete-review">{% csrf_token %}<button type="submit" class="text-button">Supprimer mon avis</button></form>{% endif %}
+          {% else %}
+          <h3>Pour noter</h3>
+          <p>Connectez-vous pour laisser une note.</p>
+          <a class="primary-button button-link" href="{% url 'login' %}?next={{ request.path|urlencode }}%23donner-avis">Se connecter</a>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+
+    <aside class="listing-book">
+      <div class="listing-book-id">
+        <div class="listing-mark">{% include 'hub/_icon.html' with app=application %}</div>
+        <div>
+          <p class="listing-book-kicker">{{ application.category.name }}</p>
+          <h2>{{ application.name }}</h2>
+        </div>
+      </div>
+      <p>{% if review_stats.count %}★ {{ review_stats.average|floatformat:1 }} · {{ review_stats.count }} avis{% else %}À découvrir{% endif %}</p>
+      {% if application.website_url %}
+      <a class="listing-open pill-action" href="{% url 'hub:open-app' application.slug %}" target="_blank" rel="noopener noreferrer"><span>Ouvrir l'application</span><span class="pill-action-ico" aria-hidden="true">{% ui_icon 'external' %}</span></a>
+      <p class="fine-print">Vous quittez Gaboma Hub. Les conditions de l'éditeur s'appliquent. <a href="{% url 'hub:terms' %}" data-legal="terms">Nos conditions</a></p>
+      {% else %}
+      <span class="notice">Adresse à venir</span>
+      {% endif %}
+    </aside>
+  </div>
+
+  {% if application.website_url %}
+  <div class="detail-sticky-cta" aria-label="Ouvrir rapidement">
+    <div class="detail-sticky-copy"><strong>{{ application.name }}</strong><span>{% if review_stats.count %}★ {{ review_stats.average|floatformat:1 }}{% else %}À découvrir{% endif %}</span></div>
+    <a class="primary-button button-link pill-action" href="{% url 'hub:open-app' application.slug %}" target="_blank" rel="noopener noreferrer"><span>Ouvrir</span><span class="pill-action-ico" aria-hidden="true">{% ui_icon 'external' %}</span></a>
+  </div>
+  {% endif %}
+
+  <dialog class="listing-viewer">
+    <button type="button" class="listing-viewer-x" data-listing-close aria-label="Fermer">×</button>
+    <button type="button" class="listing-viewer-nav is-prev" data-listing-prev aria-label="Visuel précédent">‹</button>
+    <img alt="" decoding="async">
+    <button type="button" class="listing-viewer-nav is-next" data-listing-next aria-label="Visuel suivant">›</button>
+    <p class="listing-viewer-caption"></p>
+  </dialog>
+</section>
 {% endblock %}

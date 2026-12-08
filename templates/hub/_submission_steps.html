@@ -1,17 +1,40 @@
 {% load hub_tags %}
-<ol class="progress-steps" aria-label="Étapes de votre soumission">
-  <li class="complete">{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>Fiche créée</li>
+<ol class="track-steps" data-step="{% if application.status == 'published' %}done{% elif application.is_admin_added or application.paid %}3{% else %}2{% endif %}" aria-label="Étapes de votre soumission">
+  <li class="is-done">
+    <span class="track-node" aria-hidden="true">{% ui_icon 'check' %}</span>
+    <span class="sr-only">Étape terminée : </span>
+    <span>Fiche</span>
+  </li>
   {% if application.is_admin_added or application.paid %}
-  <li class="complete">{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>{% if application.is_admin_added %}Sans frais{% else %}Paiement{% endif %}</li>
+  <li class="is-done">
+    <span class="track-node" aria-hidden="true">{% ui_icon 'check' %}</span>
+    <span class="sr-only">Étape terminée : </span>
+    <span>{% if application.is_admin_added %}Offert{% else %}Paiement{% endif %}</span>
+  </li>
   {% else %}
-  <li class="is-current" aria-current="step"><b aria-hidden="true">2</b><span class="sr-only">Étape en cours : </span>Paiement</li>
+  <li class="is-now" aria-current="step">
+    <span class="track-node" aria-hidden="true">2</span>
+    <span class="sr-only">Étape en cours : </span>
+    <span>Paiement</span>
+  </li>
   {% endif %}
   {% if application.status == "published" %}
-  <li class="complete">{% ui_icon 'check' %}<span class="sr-only">Étape terminée : </span>Validation</li>
+  <li class="is-done">
+    <span class="track-node" aria-hidden="true">{% ui_icon 'check' %}</span>
+    <span class="sr-only">Étape terminée : </span>
+    <span>Validation</span>
+  </li>
   {% elif application.is_admin_added or application.paid %}
-  <li class="is-current" aria-current="step"><b aria-hidden="true">3</b><span class="sr-only">Étape en cours : </span>Validation</li>
+  <li class="is-now" aria-current="step">
+    <span class="track-node" aria-hidden="true">3</span>
+    <span class="sr-only">Étape en cours : </span>
+    <span>Validation</span>
+  </li>
   {% else %}
-  <li><b aria-hidden="true">3</b><span class="sr-only">Étape à venir : </span>Validation</li>
+  <li>
+    <span class="track-node" aria-hidden="true">3</span>
+    <span class="sr-only">Étape à venir : </span>
+    <span>Validation</span>
+  </li>
   {% endif %}
 </ol>
-<p class="step-now">{% if application.status == "published" %}Les trois étapes sont terminées.{% elif application.is_admin_added or application.paid %}Étape 3 sur 3 · Validation en cours{% else %}Étape 2 sur 3 · Paiement en cours{% endif %}</p>

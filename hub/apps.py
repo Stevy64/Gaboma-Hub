@@ -8,6 +8,7 @@ class HubConfig(AppConfig):
     def ready(self):
         from django.db.models.signals import post_migrate
         post_migrate.connect(_sync_public_site, sender=self)
+        from . import signals  # noqa: F401
 
 
 def _sync_public_site(**kwargs):

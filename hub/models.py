@@ -53,6 +53,8 @@ class HubAppearance(models.Model):
     ios_app = models.FileField("application Apple", upload_to=native_package_path, blank=True, help_text="Fichier .ipa, 80 Mo maximum. Proposé sur iPhone. Sans fichier, le Hub explique l'ajout à l'écran d'accueil.")
     showcase_enabled = models.BooleanField("afficher la vitrine", default=True)
     discovery_enabled = models.BooleanField("afficher les carrousels de découverte", default=True)
+    listing_mode = models.CharField("mode de publication", max_length=8, choices=[("paid", "Payant"), ("free", "Gratuit")], default="paid")
+    free_until = models.DateTimeField("publication gratuite jusqu'au", null=True, blank=True)
     updated_at = models.DateTimeField("mise à jour", auto_now=True)
     class Meta:
         verbose_name = "paramètres du Hub"
@@ -66,6 +68,9 @@ class HubAppearance(models.Model):
     @classmethod
     def current(cls):
         return cls.objects.first() or cls()
+
+    def publication_is_free(self):
+        return self.listing_mode == "free" and bool(self.free_until) and self.free_until > timezone.now()
 
     def whatsapp_href(self):
         from .phones import whatsapp_href
@@ -139,6 +144,96 @@ class Advertisement(models.Model):
         if not self.image and not self.video:
             raise ValidationError("Ajoutez une image ou une vidéo pour cette section publicitaire.")
     def __str__(self): return self.title
+
+class HomeSection(models.Model):
+    """Rail de l'accueil : composé à la main, ou rempli par le classement."""
+
+    class Kind(models.TextChoices):
+        CURATED = "curated", "Choisie"
+        RANKED = "ranked", "Automatique"
+
+    slug = models.SlugField("identifiant", max_length=40, unique=True)
+    title = models.CharField("titre", max_length=80)
+    kind = models.CharField("type", max_length=12, choices=Kind.choices, default=Kind.CURATED)
+    rank_key = models.CharField("classement", max_length=20, blank=True)
+    order = models.PositiveSmallIntegerField("ordre", default=0)
+    is_active = models.BooleanField("affichée", default=True)
+    is_builtin = models.BooleanField("intégrée", default=False)
+
+    class Meta:
+        verbose_name = "section d'accueil"
+        verbose_name_plural = "sections d'accueil"
+        ordering = ["order", "title"]
+
+    def __str__(self):
+        return self.title
+
+
+class BoostOffer(models.Model):
+    """Offre payante pour apparaître dans une ou deux sections."""
+
+    class Code(models.TextChoices):
+        VITRINE = "vitrine", "Notre Sélection et En ce moment"
+        CUSTOM = "custom", "Section personnalisée"
+
+    code = models.CharField("offre", max_length=12, choices=Code.choices)
+    title = models.CharField("titre", max_length=80)
+    price = models.PositiveIntegerField("prix FCFA", default=5000)
+    days = models.PositiveSmallIntegerField("durée en jours", default=30)
+    section = models.ForeignKey(HomeSection, null=True, blank=True, on_delete=models.CASCADE, related_name="offers", verbose_name="section")
+    is_active = models.BooleanField("proposée", default=True)
+
+    class Meta:
+        verbose_name = "offre de visibilité"
+        verbose_name_plural = "offres de visibilité"
+        ordering = ["code", "title"]
+
+    def __str__(self):
+        return self.title
+
+
+class SectionApp(models.Model):
+    section = models.ForeignKey(HomeSection, on_delete=models.CASCADE, related_name="entries", verbose_name="section")
+    application = models.ForeignKey("Application", on_delete=models.CASCADE, related_name="section_entries", verbose_name="application")
+    order = models.PositiveSmallIntegerField("ordre", default=0)
+    ends_at = models.DateTimeField("visible jusqu'au", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "application en section"
+        constraints = [models.UniqueConstraint(fields=["section", "application"], name="hub_section_app_once")]
+        ordering = ["order", "pk"]
+
+    def __str__(self):
+        return f"{self.section} · {self.application}"
+
+
+class BoostOrder(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        SUCCESS = "success", "Confirmé"
+        FAILED = "failed", "Échoué"
+        CANCELLED = "cancelled", "Annulé"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    application = models.ForeignKey("Application", on_delete=models.CASCADE, related_name="boost_orders", verbose_name="application")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, verbose_name="payeur")
+    offer = models.ForeignKey(BoostOffer, on_delete=models.PROTECT, related_name="orders", verbose_name="offre")
+    amount = models.PositiveIntegerField("montant FCFA")
+    reference = models.CharField(max_length=70, unique=True)
+    status = models.CharField("état", max_length=12, choices=Status.choices, default=Status.PENDING)
+    checkout_url = models.URLField(max_length=1000, blank=True)
+    provider_transaction_id = models.CharField("identifiant Paiement Mobile", max_length=160, unique=True, null=True, blank=True)
+    verified_at = models.DateTimeField("confirmation", null=True, blank=True)
+    verification_message = models.CharField("dernier contrôle", max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "boost de visibilité"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.reference
+
 
 class Category(models.Model):
     name = models.CharField("nom", max_length=60, unique=True)
@@ -430,6 +525,47 @@ class HubVisitor(models.Model):
     first_seen = models.DateTimeField(auto_now_add=True)
     class Meta:
         verbose_name = "visiteur anonyme"
+
+
+class LoginEvent(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="login_events",
+        verbose_name="compte",
+    )
+    created_at = models.DateTimeField("connecté le", default=timezone.now, db_index=True)
+    ip_address = models.GenericIPAddressField("adresse", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "connexion"
+        verbose_name_plural = "connexions"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "created_at"], name="hub_login_user_created")]
+
+    def __str__(self):
+        return f"{self.user} · {self.created_at:%d/%m/%Y %H:%M}"
+
+
+class AppDailyStat(models.Model):
+    """Activité d'une application, jour par jour."""
+
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="daily_stats", verbose_name="application")
+    day = models.DateField("jour")
+    views = models.PositiveIntegerField("consultations", default=0)
+    opens = models.PositiveIntegerField("ouvertures", default=0)
+    favorites = models.PositiveIntegerField("favoris", default=0)
+    reviews = models.PositiveIntegerField("avis", default=0)
+
+    class Meta:
+        verbose_name = "statistique quotidienne"
+        verbose_name_plural = "statistiques quotidiennes"
+        ordering = ["-day"]
+        constraints = [models.UniqueConstraint(fields=["application", "day"], name="hub_daily_app_day")]
+        indexes = [models.Index(fields=["day"], name="hub_daily_day")]
+
+    def __str__(self):
+        return f"{self.application} · {self.day:%d/%m/%Y}"
 
 
 class UserProfile(models.Model):

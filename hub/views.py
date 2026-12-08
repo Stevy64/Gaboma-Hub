@@ -1,6 +1,5 @@
 import json
 import uuid
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.forms import AuthenticationForm
@@ -8,7 +7,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.db.models import Q, Avg, Count, F
+from django.db.models import Q, Avg, Count, F, Sum
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,8 +18,11 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
-from .models import Application, CatalogueSort, Category, Favorite, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
-from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_checkout, verify_payment
+from .metrics import audience_chart, bump_daily
+from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
+from .payments.services import PaymentUnavailable, checkout_url_is_safe, grant_free_publication, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
+from .ranking import for_you_order, ranked_ids
+from .sections import curated_ids
 from .seo import page_metadata
 from .visitors import visitor_stats, set_visitor_cookie
 from .payments.singpay import singpay_service
@@ -80,6 +82,10 @@ def catalogue_window(apps, request, sort):
         ordered = with_card_stats(apps).annotate(hearts=Count("favorite")).order_by("-hearts", "-view_count", "-open_count", "name", "pk")
         window = list(ordered[start:stop])
         return window[:CATALOGUE_PAGE_SIZE], len(window) > CATALOGUE_PAGE_SIZE, number
+    if sort == "for_you":
+        ordered = for_you_order(with_card_stats(apps))
+        window = list(ordered[start:stop])
+        return window[:CATALOGUE_PAGE_SIZE], len(window) > CATALOGUE_PAGE_SIZE, number
     ids = list(apps.order_by("-created_at", "pk").values_list("pk", flat=True)[start:stop])
     has_next = len(ids) > CATALOGUE_PAGE_SIZE
     ids = ids[:CATALOGUE_PAGE_SIZE]
@@ -107,39 +113,24 @@ def _rail_from_ids(title, slug, ids):
     apps = [by_id[pk] for pk in ids if pk in by_id]
     if not apps:
         return None
-    return {"title": title, "slug": slug, "apps": apps, "layout": "banners" if slug == "premium" else "square"}
+    return {"title": title, "slug": slug, "apps": apps, "layout": "square", "more_url": f"{reverse('hub:home')}?section={slug}#applications"}
 
-def editorial_rails(limit=8):
-    """Rails de base de l'accueil, dédupliqués en tête pour éviter la répétition."""
-    base = published_apps()
-    premium_ids = list(base.filter(is_premium=True).order_by("-updated_at", "pk").values_list("pk", flat=True)[:limit])
-    if not premium_ids:
-        premium_ids = list(base.exclude(website_url="").order_by("-created_at", "pk").values_list("pk", flat=True)[:limit])
-    new_fresh = list(base.exclude(pk__in=premium_ids).order_by("-created_at", "pk").values_list("pk", flat=True)[:limit])
-    if len(new_fresh) < min(4, limit):
-        extra = [pk for pk in base.order_by("-created_at", "pk").values_list("pk", flat=True)[:limit] if pk not in new_fresh]
-        new_ids = (new_fresh + extra)[:limit]
-    else:
-        new_ids = new_fresh
-    popular_qs = with_card_stats(base).annotate(hearts=Count("favorite")).order_by(
-        F("average_rating").desc(nulls_last=True), "-review_count", "-hearts", "name", "pk"
-    )
-    popular_fresh = list(popular_qs.exclude(pk__in=new_ids[:4]).values_list("pk", flat=True)[:limit])
-    if len(popular_fresh) < min(4, limit):
-        extra = [pk for pk in popular_qs.values_list("pk", flat=True)[:limit] if pk not in popular_fresh]
-        popular_ids = (popular_fresh + extra)[:limit]
-    else:
-        popular_ids = popular_fresh
-    rails = []
-    for title, slug, ids in (
-        ("La sélection Premium", "premium", premium_ids),
-        ("Nouveautés", "nouveautes", new_ids),
-        ("Les plus populaires", "populaires", popular_ids),
-    ):
-        rail = _rail_from_ids(title, slug, ids)
+def home_flow(limit=8):
+    """Blocs de l'accueil, dans l'ordre enregistré depuis la console."""
+    blocks = []
+    for section in HomeSection.objects.filter(is_active=True).order_by("order", "pk"):
+        if section.rank_key == "for_you":
+            blocks.append({"kind": "catalogue", "title": section.title, "slug": section.slug})
+            continue
+        if section.kind == HomeSection.Kind.CURATED:
+            ids = curated_ids(section, limit)
+        else:
+            ids = ranked_ids(section.rank_key or "recent", limit)
+        rail = _rail_from_ids(section.title, section.slug, ids)
         if rail:
-            rails.append(rail)
-    return rails
+            rail["kind"] = "rail"
+            blocks.append(rail)
+    return blocks
 
 def favorite_ids_for(user, applications):
     if not user.is_authenticated:
@@ -203,7 +194,21 @@ def home(request):
     appearance = request.hub_appearance = HubAppearance.current()
     apps, query, category, favorites_only, sort = catalogue_filters(request, published_apps())
     discovery_rails, spotlight = [], []
-    is_filtered = bool(query or category or favorites_only or "tri" in request.GET or "q" in request.GET or "categorie" in request.GET)
+    section = (request.GET.get("section") or "")[:40]
+    home_section = HomeSection.objects.filter(slug=section, is_active=True).first() if section else None
+    if home_section is None:
+        section = ""
+    elif home_section.kind == HomeSection.Kind.CURATED:
+        apps = apps.filter(pk__in=curated_ids(home_section, 200) or [0])
+    elif home_section.rank_key == "popular":
+        sort = "popular"
+    elif home_section.rank_key == "for_you":
+        sort = "for_you"
+    else:
+        sort = "recent"
+    if not section and not query and not category and not favorites_only and "tri" not in request.GET:
+        sort = "for_you"
+    is_filtered = bool(section or query or category or favorites_only or "tri" in request.GET or "q" in request.GET or "categorie" in request.GET)
     browsing = not is_filtered
     categories = list(Category.objects.all())
     selected_category_name = next((cat.name for cat in categories if cat.slug == category), "")
@@ -225,10 +230,11 @@ def home(request):
     applications, has_next, number = catalogue_window(apps, request, sort)
     catalogue_page = CataloguePage(number, has_next)
     next_number = catalogue_page.next_page_number() if has_next else None
-    browse_rails = editorial_rails() if browsing else []
+    flow = home_flow() if browsing else []
+    browse_rails = [block for block in flow if block["kind"] == "rail"]
     rail_apps = [app for rail in browse_rails for app in rail["apps"]]
-    response = render(request, "hub/home.html", {"visitor_count": visitor_count, "available_count": available_count,"applications": applications, "catalogue_page": catalogue_page, "catalogue_next": catalogue_url(request, next_number, fragment=True) if next_number else "", "catalogue_more": catalogue_url(request, next_number) if next_number else "", "total": apps.count(), "favorite_ids": favorite_ids_for(request.user, [*applications, *rail_apps]), "browse_rails": browse_rails,
-        "is_filtered": is_filtered, "selected_category_name": selected_category_name,
+    response = render(request, "hub/home.html", {"visitor_count": visitor_count, "available_count": available_count,"applications": applications, "catalogue_page": catalogue_page, "catalogue_next": catalogue_url(request, next_number, fragment=True) if next_number else "", "catalogue_more": catalogue_url(request, next_number) if next_number else "", "total": apps.count(), "favorite_ids": favorite_ids_for(request.user, [*applications, *rail_apps]), "browse_rails": browse_rails, "home_flow": flow,
+        "is_filtered": is_filtered, "section": section, "section_title": home_section.title if home_section else "", "selected_category_name": selected_category_name,
         "query": query, "selected_category": category, "favorites_only": favorites_only, "categories": categories, "spotlight": spotlight, "sort": sort,
         "layout": layout, "layout_urls": layout_urls, "appearance": appearance, "discovery_rails": discovery_rails,
         "hero_slides": list(appearance.slides.filter(is_active=True)) if appearance.pk else [],
@@ -253,24 +259,14 @@ def terms(request):
 def faq(request):
     return render(request, "hub/faq.html")
 
-def _is_app_owner(request, app):
-    return request.user.is_authenticated and app.submitted_by_id == request.user.id
-
 def _record_app_view(request, app):
-    if _is_app_owner(request, app):
-        return
-    seen = request.session.get("hub_seen_apps") or []
-    key = str(app.pk)
-    if key in seen:
-        return
     Application.objects.filter(pk=app.pk).update(view_count=F("view_count") + 1)
-    seen = (seen + [key])[-80:]
-    request.session["hub_seen_apps"] = seen
     app.view_count = (app.view_count or 0) + 1
+    bump_daily(app.pk, "views")
 
 @require_GET
 def detail(request, slug):
-    app = get_object_or_404(Application.objects.select_related("category"), slug=slug, status=Application.Status.PUBLISHED)
+    app = get_object_or_404(Application.objects.select_related("category").prefetch_related("photos"), slug=slug, status=Application.Status.PUBLISHED)
     _record_app_view(request, app)
     return render(request, "hub/detail.html", detail_context(request, app))
 
@@ -279,8 +275,8 @@ def open_application(request, slug):
     app = get_object_or_404(Application, slug=slug, status=Application.Status.PUBLISHED)
     if not app.website_url:
         return redirect(app.get_absolute_url())
-    if not _is_app_owner(request, app):
-        Application.objects.filter(pk=app.pk).update(open_count=F("open_count") + 1)
+    Application.objects.filter(pk=app.pk).update(open_count=F("open_count") + 1)
+    bump_daily(app.pk, "opens")
     return redirect(app.website_url)
 
 def detail_context(request, app, review_form=None):
@@ -305,7 +301,9 @@ def save_review(request, slug):
         return redirect(f"{app.get_absolute_url()}#avis")
     form = ReviewForm(request.POST)
     if form.is_valid():
-        Review.objects.update_or_create(application=app, user=request.user, defaults=form.cleaned_data)
+        _review, created = Review.objects.update_or_create(application=app, user=request.user, defaults=form.cleaned_data)
+        if created:
+            bump_daily(app.pk, "reviews")
         messages.success(request, "Merci ! Votre avis a été enregistré.")
     else:
         return render(request, "hub/detail.html", detail_context(request, app, form), status=400)
@@ -315,7 +313,13 @@ def save_review(request, slug):
 @require_POST
 def delete_review(request, slug):
     app = get_object_or_404(Application, slug=slug, status=Application.Status.PUBLISHED)
-    Review.objects.filter(application=app, user=request.user).delete()
+    review = Review.objects.filter(application=app, user=request.user).first()
+    if review is not None:
+        day = timezone.localtime(review.created_at).date()
+        visible = review.is_visible
+        review.delete()
+        if visible:
+            bump_daily(app.pk, "reviews", -1, day)
     messages.success(request, "Votre avis a été supprimé.")
     return redirect(f"{app.get_absolute_url()}#avis")
 
@@ -324,7 +328,12 @@ def delete_review(request, slug):
 def toggle_favorite(request, public_id):
     app = get_object_or_404(Application, public_id=public_id, status=Application.Status.PUBLISHED)
     favorite, created = Favorite.objects.get_or_create(user=request.user, application=app)
-    if not created: favorite.delete()
+    if created:
+        bump_daily(app.pk, "favorites")
+    else:
+        day = timezone.localtime(favorite.created_at).date()
+        favorite.delete()
+        bump_daily(app.pk, "favorites", -1, day)
     if request.headers.get("X-Requested-With") == "fetch":
         return JsonResponse({"liked": created})
     next_url = request.POST.get("next", reverse("hub:home"))
@@ -380,10 +389,9 @@ def dashboard(request):
             if photo_form.is_valid():
                 photo_form.save()
                 return redirect(f"{reverse('hub:dashboard')}?vue=compte")
-    apps = list(
+    base = (
         Application.objects.filter(submitted_by=request.user)
         .select_related("category")
-        .prefetch_related("payments")
         .annotate(
             like_count=Count("favorite", distinct=True),
             review_total=Count("reviews", filter=Q(reviews__is_visible=True), distinct=True),
@@ -391,20 +399,65 @@ def dashboard(request):
         )
         .order_by("-created_at")
     )
-    published = [app for app in apps if app.status == Application.Status.PUBLISHED]
+    published_rows = base.filter(status=Application.Status.PUBLISHED)
+    totals = published_rows.aggregate(
+        likes=Sum("like_count"),
+        reviews=Sum("review_total"),
+        views=Sum("view_count"),
+        opens=Sum("open_count"),
+    )
+    app_query = request.GET.get("q", "").strip()
+    app_etat = request.GET.get("etat", "")
+    if app_etat not in {"draft", "review", "published", "rejected"}:
+        app_etat = ""
+    listed = base
+    if app_query:
+        listed = listed.filter(name__icontains=app_query)
+    if app_etat:
+        listed = listed.filter(status=app_etat)
+    app_total = base.count()
     audience = {
-        "likes": sum(getattr(app, "like_count", 0) or 0 for app in published),
-        "reviews": sum(getattr(app, "review_total", 0) or 0 for app in published),
-        "published": len(published),
+        "likes": totals["likes"] or 0,
+        "reviews": totals["reviews"] or 0,
+        "views": totals["views"] or 0,
+        "opens": totals["opens"] or 0,
+        "published": published_rows.count(),
     }
+    audience_app = None
+    metric_chart = None
+    focus = (request.GET.get("app") or "").strip()
+    if tab == "audience" and focus:
+        audience_app = published_rows.filter(public_id=focus).first()
+        if audience_app is not None:
+            audience_app.rating_avg = audience_app.reviews.filter(is_visible=True).aggregate(avg=Avg("rating"))["avg"]
+            audience_app.recent_payments = list(audience_app.payments.order_by("-created_at")[:8])
+            metric_chart = audience_chart([audience_app.pk], {
+                "views": audience_app.view_count,
+                "opens": audience_app.open_count,
+                "favorites": audience_app.like_count,
+                "reviews": audience_app.review_total,
+            })
+    elif tab == "audience" and audience["published"]:
+        metric_chart = audience_chart(published_rows.values("pk"), {
+            "views": audience["views"],
+            "opens": audience["opens"],
+            "favorites": audience["likes"],
+            "reviews": audience["reviews"],
+        })
     show_welcome = bool(request.session.pop("hub_welcome", False))
     return render(request, "hub/dashboard.html", {
-        "applications": apps,
-        "published_apps": published,
+        "applications": Paginator(listed, 24).get_page(request.GET.get("page")),
+        "app_total": app_total,
+        "app_query": app_query,
+        "app_etat": app_etat,
+        "published_apps": Paginator(published_rows, 24).get_page(request.GET.get("apage")),
         "audience": audience,
+        "audience_app": audience_app,
+        "metric_chart": metric_chart,
         "studio_tab": tab,
         "show_welcome": show_welcome,
         "photo_form": photo_form,
+        "boost_offers": list(BoostOffer.objects.filter(is_active=True, price__gt=0).select_related("section")),
     })
 
 @login_required
@@ -420,6 +473,8 @@ def submit_application(request):
         app.status = Application.Status.DRAFT
         app.is_admin_added = False
         app.save()
+        for order, upload in enumerate(form.cleaned_data.get("showcase") or []):
+            ApplicationPhoto.objects.create(application=app, image=upload, order=order)
         return redirect("hub:submission", public_id=app.public_id)
     return render(request, "hub/submit.html", {"form": form})
 
@@ -427,7 +482,13 @@ def submit_application(request):
 @require_GET
 def submission(request, public_id):
     app = get_object_or_404(Application.objects.select_related("category"), public_id=public_id, submitted_by=request.user)
-    return render(request, "hub/submission.html", {"application": app, "payments": app.payments.all(), "paid": app.paid, "singpay_ready": singpay_service.is_configured})
+    appearance = HubAppearance.current()
+    return render(request, "hub/submission.html", {
+        "application": app, "payments": app.payments.all(), "paid": app.paid,
+        "singpay_ready": singpay_service.is_configured,
+        "publication_free": appearance.publication_is_free(),
+        "free_until": appearance.free_until,
+    })
 
 @login_required
 @require_POST
@@ -456,6 +517,9 @@ def edit_submission(request, public_id):
         app.status = Application.Status.DRAFT
         app.moderation_note = ""
         app.save()
+        start = app.photos.count()
+        for offset, upload in enumerate(form.cleaned_data.get("showcase") or []):
+            ApplicationPhoto.objects.create(application=app, image=upload, order=start + offset)
         messages.success(request, "Fiche mise à jour. Relisez-la puis confirmez la publication." if app.paid else "Fiche mise à jour.")
         return redirect("hub:submission", public_id=app.public_id)
     return render(request, "hub/submit.html", {"form": form, "editing": True, "application": app, "submission_fee": app.fee_amount})
@@ -467,6 +531,14 @@ def checkout(request, public_id):
     if request.POST.get("accept") != "yes":
         messages.error(request, f"Confirmez le montant de {app.fee_amount} FCFA avant de continuer vers Paiement Mobile.")
         return redirect("hub:submission", public_id=app.public_id)
+    if HubAppearance.current().publication_is_free():
+        try:
+            grant_free_publication(app, request.user)
+        except (PaymentUnavailable, ValidationError):
+            messages.error(request, "La publication gratuite n'est pas disponible.")
+            return redirect("hub:submission", public_id=app.public_id)
+        messages.success(request, "Publication offerte. Relisez la fiche puis confirmez-la.")
+        return redirect("hub:submission", public_id=app.public_id)
     try:
         payment = start_checkout(app, request.user)
     except PaymentUnavailable as exc:
@@ -476,6 +548,42 @@ def checkout(request, public_id):
         return redirect("hub:submission", public_id=app.public_id)
     if payment.status == Payment.Status.PENDING and checkout_url_is_safe(payment.checkout_url): return redirect(payment.checkout_url)
     return redirect("hub:payment-return", public_id=payment.public_id)
+
+@login_required
+def boost_application(request, public_id):
+    app = get_object_or_404(Application, public_id=public_id, submitted_by=request.user, status=Application.Status.PUBLISHED)
+    offers = list(BoostOffer.objects.filter(is_active=True, price__gt=0).select_related("section"))
+    if request.method == "POST":
+        wants_json = request.headers.get("X-Requested-With") == "fetch"
+        offer = get_object_or_404(BoostOffer, pk=request.POST.get("offer"), is_active=True, price__gt=0)
+        try:
+            order = start_boost_checkout(app, request.user, offer)
+        except PaymentUnavailable as exc:
+            if wants_json:
+                return JsonResponse({"ok": False, "message": str(exc)}, status=503)
+            return render(request, "hub/payment_unavailable.html", {"application": app, "reason": str(exc)}, status=503)
+        except ValidationError as exc:
+            message = " ".join(exc.messages)
+            if wants_json:
+                return JsonResponse({"ok": False, "message": message}, status=400)
+            messages.error(request, message)
+            return redirect("hub:dashboard")
+        if order.status == BoostOrder.Status.PENDING and checkout_url_is_safe(order.checkout_url):
+            if wants_json:
+                return JsonResponse({"ok": True, "checkout_url": order.checkout_url})
+            return redirect(order.checkout_url)
+        message = order.verification_message or "Le paiement n'a pas pu démarrer. Réessayez dans un instant."
+        if wants_json:
+            return JsonResponse({"ok": False, "message": message}, status=503)
+        messages.error(request, message)
+        return redirect("hub:dashboard")
+    return render(request, "hub/boost.html", {"application": app, "offers": offers})
+
+@login_required
+@require_GET
+def boost_return(request, public_id):
+    order = get_object_or_404(BoostOrder.objects.select_related("offer", "application"), public_id=public_id, user=request.user)
+    return render(request, "hub/boost_return.html", {"order": order})
 
 @login_required
 @require_GET
@@ -508,9 +616,18 @@ def singpay_callback(request):
         provider_id = str(payload.get("transaction_id") or payload.get("id") or payload.get("transactionId") or "").strip()
         payment = Payment.objects.filter(provider_transaction_id=provider_id).first() if provider_id else None
     if not payment:
-        event.result = "transaction inconnue"
+        order = BoostOrder.objects.filter(reference=ref).first() if ref else None
+        if not order and provider_id:
+            order = BoostOrder.objects.filter(provider_transaction_id=provider_id).first()
+        if not order:
+            event.result = "transaction inconnue"
+            event.save(update_fields=["result"])
+            return JsonResponse({"ok": True, "matched": False})
+        event.result = verify_boost(order)[:120]
         event.save(update_fields=["result"])
-        return JsonResponse({"ok": True, "matched": False})
+        order.refresh_from_db()
+        pending = order.status == BoostOrder.Status.PENDING
+        return JsonResponse({"ok": not pending}, status=503 if pending else 200)
     event.result = verify_payment(payment)[:120]
     event.save(update_fields=["result"])
     return JsonResponse({"ok": payment.status != Payment.Status.PENDING}, status=503 if payment.status == Payment.Status.PENDING else 200)

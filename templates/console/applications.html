@@ -40,15 +40,17 @@
 <div class="table-wrap rows">
   <table>
     <caption class="sr">Liste des applications</caption>
-    <thead><tr><th>Application</th><th>État</th><th>Paiement</th><th>Déposant</th><th>Créée</th></tr></thead>
+    <thead><tr><th>Application</th><th>État</th><th>Paiement</th><th>Audience</th><th>Abonnement</th><th>Déposant</th><th>Créée</th></tr></thead>
     <tbody>
       {% for app in page %}
       <tr>
-        <td data-label="Application"><a class="entity" href="{% url 'console:application' app.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="grid" %}</span><span><strong>{{ app.name }}</strong><small>{{ app.category }}</small></span></a></td>
-        <td data-label="État"><span class="tag tag-{{ app.status }}">{{ app.get_status_display }}</span></td>
-        <td data-label="Paiement">{{ app.pay_label }}</td>
-        <td data-label="Déposant">{{ app.submitted_by|default:app.creator_name|default:"—" }}</td>
-        <td data-label="Créée">{{ app.created_at|date:"d/m/Y" }}</td>
+        <td data-label="Application"><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><strong>{{ app.name }}</strong><small>{{ app.category }}</small></span></a></td>
+        <td data-label="État"><span class="tag tag-{{ app.status_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.status_icon %}</i>{{ app.get_status_display }}</span></td>
+        <td data-label="Paiement"><span class="tag tag-{{ app.pay_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.pay_icon %}</i>{{ app.pay_label }}</span></td>
+        <td data-label="Audience"><small><span class="num num-view">{{ app.view_count }}</span> consult. · <span class="num num-open">{{ app.open_count }}</span> ouvert. · <span class="num num-fav">{{ app.like_count }}</span> favoris · <span class="num num-review">{{ app.review_total }}</span> avis</small></td>
+        <td data-label="Abonnement"><span class="tag tag-{{ app.cover_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.cover_icon %}</i>{{ app.cover_label }}</span></td>
+        <td data-label="Déposant">{% if app.submitted_by %}<a href="{% url 'console:user_action' app.submitted_by_id %}">{{ app.submitted_by }}</a>{% else %}{{ app.creator_name|default:"—" }}{% endif %}</td>
+        <td data-label="Créée">{{ app.created_at|date:"d/m/Y H:i" }}</td>
       </tr>
       {% endfor %}
     </tbody>

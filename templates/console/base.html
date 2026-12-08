@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <title>{% block title %}Console{% endblock %} · Gaboma Hub</title>
   <link rel="icon" href="{% static 'hub/favicon.svg' %}">
-  <link rel="stylesheet" href="{% static 'hub/console.css' %}?v=20261206-menu1">
+  <link rel="stylesheet" href="{% static 'hub/console.css' %}?v=20261208-flow1">
 </head>
 <body class="console {% block body_class %}{% endblock %}">
   <a class="skip" href="#contenu">Aller au contenu</a>
@@ -22,6 +22,7 @@
         <a href="{% url 'console:home' %}" {% if section == "apercu" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="home" %}<span>Vue d'ensemble</span></span></a>
         {% if can_apps %}<a href="{% url 'console:applications' %}" {% if section == "applications" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="grid" %}<span>Applications</span></span></a>{% endif %}
         {% if can_users %}<a href="{% url 'console:users' %}" {% if section == "comptes" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="user" %}<span>Comptes</span></span></a>{% endif %}
+        {% if can_users %}<a href="{% url 'console:logins' %}" {% if section == "connexions" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="clock" %}<span>Connexions</span></span></a>{% endif %}
         {% if can_apps %}<a href="{% url 'console:notices' %}" {% if section == "notifications" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="bell" %}<span>Notifications</span></span>{% if unread %} <span class="count">{{ unread }}</span>{% endif %}</a>{% endif %}
         <p class="nav-label">Plateforme</p>
         {% if can_pay %}<a href="{% url 'console:payments' %}" {% if section == "paiements" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="card" %}<span>Paiements</span></span></a>{% endif %}
@@ -31,6 +32,7 @@
         {% if can_filters %}<a href="{% url 'console:filters' %}" {% if section == "filtres" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="sliders" %}<span>Filtres</span></span></a>{% endif %}
         {% if can_sorts %}<a href="{% url 'console:sorts' %}" {% if section == "tris" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="sparkles" %}<span>Tris</span></span></a>{% endif %}
         {% if can_ads %}<a href="{% url 'console:ads' %}" {% if section == "publicites" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="megaphone" %}<span>Publicités</span></span></a>{% endif %}
+        {% if can_apps %}<a href="{% url 'console:sections' %}" {% if section == "sections" %}aria-current="page"{% endif %}><span class="nav-ico">{% include "console/_icon.html" with name="sparkles" %}<span>Sections</span></span></a>{% endif %}
       </nav>
     </aside>
     <div class="scrim" data-close-rail hidden></div>
@@ -142,6 +144,6 @@
   </div>
   <div class="skeleton" aria-hidden="true"></div>
   <button class="sheet-scrim" type="button" data-close-sheet aria-label="Fermer"></button>
-  <script src="{% static 'hub/console.js' %}?v=20261206-menu1" defer></script>
+  <script src="{% static 'hub/console.js' %}?v=20261208-flow1" defer></script>
 </body>
 </html>

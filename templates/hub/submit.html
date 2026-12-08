@@ -43,6 +43,9 @@
       </div>
     </fieldset>
 
+    <dialog class="journey-dialog" data-journey-dialog>
+      <button type="button" class="journey-dialog-x" data-journey-close aria-label="Fermer">×</button>
+
     <fieldset data-step="1" hidden>
       <figure class="journey-hero is-photo">
         <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
@@ -94,12 +97,12 @@
       </figure>
       <p class="journey-step">Étape 3</p>
       <h2>Terminez et envoyez.</h2>
-      <p class="journey-copy">Le logo, la bannière, puis la confirmation. Le paiement vient après.</p>
+      <p class="journey-copy">L'icône, la bannière, puis au moins deux images de l'application. Le paiement vient après.</p>
       {% for field in form %}
-        {% if field.name == 'logo' or field.name == 'banner' %}
+        {% if field.name == 'logo' or field.name == 'banner' or field.name == 'showcase' %}
         <div class="journey-field">
           <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
-          <div class="journey-drop" data-upload="{% if field.name == 'logo' %}Ajouter un logo{% else %}Ajouter une bannière{% endif %}">
+          <div class="journey-drop" data-upload="{% if field.name == 'logo' %}Ajouter une icône{% elif field.name == 'banner' %}Ajouter une bannière{% else %}Ajouter au moins deux images{% endif %}">
             {{ field }}
           </div>
           {{ field.errors }}
@@ -128,6 +131,7 @@
         <button class="journey-next" type="submit">{% if editing %}Enregistrer{% else %}Envoyer{% endif %}</button>
       </div>
     </fieldset>
+    </dialog>
   </form>
 </section>
 {% endblock %}

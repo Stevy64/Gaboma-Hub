@@ -171,17 +171,18 @@ class SingPayService:
             return False, {"error": "invalid amount", "details": "Le montant doit être positif."}
         # Corps aligné sur le SDK officiel (generatePaymentLink) : les champs
         # supplémentaires (phone, order_id, callback_url…) font échouer /ext.
+        # Même corps que Gabomazone (/v1/ext) : le lien hébergé laisse choisir
+        # Airtel Money ou Moov Money. Le montant reste un entier, le FCFA n'a pas de centimes.
         data = {
             "portefeuille": self.merchant_id,
             "reference": f"REF-{order_id}",
-            "amount": amount,
             "redirect_success": return_url,
             "redirect_error": return_url,
+            "amount": amount,
+            "disbursement": self.disbursement_id or "",
+            "logoURL": self.logo_url or "",
+            "isTransfer": False,
         }
-        if self.disbursement_id:
-            data["disbursement"] = self.disbursement_id
-        if self.logo_url:
-            data["logoURL"] = self.logo_url
 
         success, response = self._request("POST", "/v1/ext", data)
         if not success:

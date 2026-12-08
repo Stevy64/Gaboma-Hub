@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from django.contrib import messages
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, Q
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.http import QueryDict
+from django.http import JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from urllib.parse import urlencode
+from datetime import timedelta
+
 from django.utils import timezone
 
 from hub.console.access import render_console, staff_console
@@ -60,9 +62,11 @@ from hub.console.forms import (
     NoteForm,
 )
 from hub.console.queries import (
+    annotate_audience,
     application_queryset,
     chart_line,
     daily_counts,
+    decorate_app,
     filter_applications,
     filter_users,
     kpis,
@@ -71,7 +75,9 @@ from hub.console.queries import (
     unread_notices,
     user_queryset,
 )
-from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance, Payment, SubmissionNotice, UserProfile
+from hub.metrics import audience_chart
+from hub.models import Advertisement, Application, ApplicationPhoto, BoostOffer, CatalogueFilter, CatalogueSort, Category, HomeSection, HubAppearance, LoginEvent, Payment, SectionApp, SubmissionNotice, UserProfile
+from hub.sections import live_filter, place, unique_slug, unplace
 
 
 def _page(request, qs, per: int = 20):
@@ -147,7 +153,7 @@ def applications(request):
     qs = filter_applications(application_queryset(), q, status, pay)
     page = _page(request, qs)
     for app in page.object_list:
-        app.pay_label = payment_label(app)
+        decorate_app(app)
     return render_console(request, "console/applications.html", "applications", {
         "page": page,
         "filters": _filters(request),
@@ -203,7 +209,7 @@ def application_detail(request, pk: int):
     if denied:
         return denied
     app = get_object_or_404(application_queryset(), pk=pk)
-    app.pay_label = payment_label(app)
+    decorate_app(app)
     edit_form = ApplicationEditForm(instance=app)
     photo_form = PhotoForm()
     if request.method == "POST":
@@ -263,8 +269,19 @@ def application_detail(request, pk: int):
         else:
             messages.error(request, "Action inconnue.")
             return redirect("console:application", pk=pk)
+    rating_avg = app.reviews.filter(is_visible=True).aggregate(avg=Avg("rating"))["avg"]
+    latest_payment = app.payments.filter(status=Payment.Status.SUCCESS, verified_at__isnull=False).order_by("-verified_at").first()
+    metric_chart = audience_chart([app.pk], {
+        "views": app.view_count,
+        "opens": app.open_count,
+        "favorites": app.like_count,
+        "reviews": app.review_total,
+    })
     return render_console(request, "console/application.html", "applications", {
         "app": app,
+        "metric_chart": metric_chart,
+        "rating_avg": rating_avg,
+        "latest_payment": latest_payment,
         "edit_form": edit_form,
         "note_form": NoteForm(),
         "payments": app.payments.select_related("user").order_by("-created_at")[:12],
@@ -357,12 +374,51 @@ def user_action(request, pk: int):
         else:
             messages.error(request, "Action inconnue.")
             return redirect("console:user_action", pk=pk)
-    apps = account.submissions.select_related("category").order_by("-created_at")[:12]
+    apps = list(annotate_audience(account.submissions.select_related("category")).order_by("-created_at"))
+    for app in apps:
+        decorate_app(app)
+    totals = {
+        "likes": sum(app.like_count or 0 for app in apps),
+        "reviews": sum(app.review_total or 0 for app in apps),
+        "views": sum(app.view_count or 0 for app in apps),
+        "opens": sum(app.open_count or 0 for app in apps),
+    }
+    metric_chart = audience_chart([app.pk for app in apps], {
+        "views": totals["views"],
+        "opens": totals["opens"],
+        "favorites": totals["likes"],
+        "reviews": totals["reviews"],
+    }) if apps else None
     return render_console(request, "console/user.html", "comptes", {
         "account": account,
         "form": form,
         "apps": apps,
+        "metric_chart": metric_chart,
+        "audience": {
+            "likes": totals["likes"],
+            "reviews": totals["reviews"],
+            "views": totals["views"],
+            "opens": totals["opens"],
+        },
         "phone": UserProfile.objects.filter(user=account).values_list("phone_number", flat=True).first() or "",
+        "logins": account.login_events.all()[:8],
+    })
+
+
+@staff_console
+def logins(request):
+    denied = _guard(request, request.user.has_perm("auth.view_user"))
+    if denied:
+        return denied
+    q = (request.GET.get("q") or "").strip()
+    qs = LoginEvent.objects.select_related("user").order_by("-created_at")
+    if q:
+        qs = qs.filter(Q(user__username__icontains=q) | Q(user__email__icontains=q) | Q(ip_address__icontains=q))
+    return render_console(request, "console/logins.html", "connexions", {
+        "page": _page(request, qs),
+        "filters": _filters(request),
+        "q": q,
+        "total": qs.count(),
     })
 
 
@@ -395,6 +451,28 @@ def payments(request):
                 )
             else:
                 messages.error(request, "Complétez la référence, le montant et le motif.")
+        elif action == "mode":
+            chosen = request.POST.get("listing_mode")
+            row = HubAppearance.objects.first() or HubAppearance()
+            if chosen == "paid":
+                row.listing_mode = "paid"
+                row.free_until = None
+                row.save()
+                messages.success(request, "La publication est payante.")
+            elif chosen == "free":
+                try:
+                    days = int(request.POST.get("days") or 0)
+                except ValueError:
+                    days = 0
+                if not 1 <= days <= 365:
+                    messages.error(request, "Indiquez une fenêtre entre 1 et 365 jours.")
+                else:
+                    row.listing_mode = "free"
+                    row.free_until = timezone.now() + timedelta(days=days)
+                    row.save()
+                    messages.success(request, f"Publication gratuite pendant {days} jours.")
+            else:
+                messages.error(request, "Choisissez le mode payant ou le mode gratuit.")
         return redirect("console:payments")
     status = request.GET.get("status") or ""
     q = (request.GET.get("q") or "").strip()
@@ -411,6 +489,8 @@ def payments(request):
         "statuses": Payment.Status.choices,
         "fee_form": FeeForm(initial={"submission_fee": appearance.submission_fee}),
         "fee": appearance.submission_fee,
+        "listing_mode": "free" if appearance.publication_is_free() else "paid",
+        "free_until": appearance.free_until,
         "manual_form": ManualPayForm(),
         "total": qs.count(),
     })
@@ -659,3 +739,94 @@ def search(request):
     if q and request.user.has_perm("auth.view_user"):
         accounts = filter_users(user_queryset(), q, "")[:8]
     return render_console(request, "console/search.html", "recherche", {"q": q, "apps": apps, "accounts": accounts})
+
+
+@staff_console
+def home_sections(request):
+    denied = _guard(request, request.user.has_perm("hub.view_application"))
+    if denied:
+        return denied
+    if request.method == "POST" and request.user.has_perm("hub.change_application"):
+        action = request.POST.get("action")
+        if action == "create":
+            title = (request.POST.get("title") or "").strip()[:80]
+            try:
+                price = int(request.POST.get("price") or 0)
+                days = int(request.POST.get("days") or 30)
+            except ValueError:
+                price, days = 0, 30
+            if not title or not 1 <= price <= 1_000_000 or not 1 <= days <= 365:
+                messages.error(request, "Indiquez un titre, un prix et une durée.")
+            else:
+                last = HomeSection.objects.order_by("-order").values_list("order", flat=True).first() or 0
+                section = HomeSection.objects.create(slug=unique_slug(title), title=title, kind=HomeSection.Kind.CURATED, order=last + 10)
+                BoostOffer.objects.create(code=BoostOffer.Code.CUSTOM, title=title, price=price, days=days, section=section)
+                messages.success(request, f"Section « {title} » créée.")
+        elif action == "price":
+            offer = get_object_or_404(BoostOffer, code=BoostOffer.Code.VITRINE)
+            try:
+                price = int(request.POST.get("price") or 0)
+                days = int(request.POST.get("days") or 30)
+            except ValueError:
+                price, days = 0, 30
+            if 1 <= price <= 1_000_000 and 1 <= days <= 365:
+                offer.price = price
+                offer.days = days
+                offer.save(update_fields=["price", "days"])
+                messages.success(request, "Offre Notre Sélection et En ce moment mise à jour.")
+            else:
+                messages.error(request, "Le prix ou la durée n'est pas valide.")
+        elif action == "add":
+            section = get_object_or_404(HomeSection, pk=request.POST.get("section"), kind=HomeSection.Kind.CURATED)
+            app = get_object_or_404(Application, pk=request.POST.get("application"), status=Application.Status.PUBLISHED)
+            place(section, app)
+            messages.success(request, f"{app.name} ajoutée à {section.title}.")
+        elif action == "remove":
+            entry = get_object_or_404(SectionApp, pk=request.POST.get("entry"))
+            name = entry.application.name
+            unplace(entry)
+            messages.success(request, f"{name} retirée de la section.")
+        elif action == "drop-premium":
+            app = get_object_or_404(Application, pk=request.POST.get("application"))
+            app.is_premium = False
+            app.save(update_fields=["is_premium", "updated_at"])
+            messages.success(request, f"{app.name} n'est plus dans Notre Sélection.")
+        elif action == "reorder":
+            raw = (request.POST.get("order") or "").split(",")
+            ids = []
+            for piece in raw[:40]:
+                piece = piece.strip()
+                if piece.isdigit():
+                    ids.append(int(piece))
+            known = set(HomeSection.objects.filter(pk__in=ids).values_list("pk", flat=True))
+            ordered = [pk for pk in ids if pk in known]
+            for index, pk in enumerate(ordered):
+                HomeSection.objects.filter(pk=pk).update(order=(index + 1) * 10)
+            if request.headers.get("X-Requested-With") == "fetch":
+                return JsonResponse({"ok": True})
+            messages.success(request, "Ordre des sections enregistré.")
+        elif action == "delete":
+            section = get_object_or_404(HomeSection, pk=request.POST.get("section"), is_builtin=False)
+            title = section.title
+            section.delete()
+            messages.success(request, f"Section « {title} » supprimée.")
+        else:
+            messages.error(request, "Action inconnue.")
+        return redirect("console:sections")
+    sections = []
+    for section in HomeSection.objects.order_by("order", "pk"):
+        entries = list(section.entries.select_related("application").filter(live_filter()).order_by("order", "pk"))
+        section.live_entries = entries
+        if section.slug == "notre-selection":
+            placed = {entry.application_id for entry in entries}
+            section.legacy = list(Application.objects.filter(is_premium=True, status=Application.Status.PUBLISHED).exclude(pk__in=placed).order_by("name"))
+        else:
+            section.legacy = []
+        sections.append(section)
+    offer = BoostOffer.objects.filter(code=BoostOffer.Code.VITRINE).first()
+    published = Application.objects.filter(status=Application.Status.PUBLISHED).order_by("name")
+    return render_console(request, "console/sections.html", "sections", {
+        "sections": sections,
+        "vitrine": offer,
+        "published": published,
+    })

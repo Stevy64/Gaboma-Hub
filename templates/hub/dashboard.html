@@ -31,73 +31,206 @@
   <div class="studio-nav" role="tablist" aria-label="Votre espace" data-studio-index="{% if studio_tab == 'audience' %}1{% elif studio_tab == 'compte' %}2{% else %}0{% endif %}">
     <span class="studio-nav-glider" aria-hidden="true"></span>
     <a class="studio-nav-item{% if studio_tab == 'apps' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}" role="tab" aria-selected="{% if studio_tab == 'apps' %}true{% else %}false{% endif %}" data-studio-tab="apps" data-studio-nav="0">{% ui_icon 'grid' %}<span>Apps</span></a>
-    <a class="studio-nav-item{% if studio_tab == 'audience' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=audience" role="tab" aria-selected="{% if studio_tab == 'audience' %}true{% else %}false{% endif %}" data-studio-tab="audience" data-studio-nav="1">{% ui_icon 'heart' %}<span>Audience</span></a>
+    <a class="studio-nav-item{% if studio_tab == 'audience' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=audience" role="tab" aria-selected="{% if studio_tab == 'audience' %}true{% else %}false{% endif %}" data-studio-tab="audience" data-studio-nav="1">{% ui_icon 'stats' %}<span>Audience</span></a>
     <a class="studio-nav-item{% if studio_tab == 'compte' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=compte" role="tab" aria-selected="{% if studio_tab == 'compte' %}true{% else %}false{% endif %}" data-studio-tab="compte" data-studio-nav="2">{% ui_icon 'user' %}<span>Profile</span></a>
     <button type="button" class="studio-nav-item studio-nav-exit" data-logout-open data-studio-nav="3">{% ui_icon 'power' %}<span>Quitter</span></button>
+    <svg class="studio-wave" viewBox="0 0 1440 48" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path fill="#ffd7ae" d="M0 0H1440V16C1160 48 860 2 560 26C300 46 120 8 0 22Z"/>
+    </svg>
   </div>
+  <figure class="studio-mascot" aria-hidden="true">
+    <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="864" height="1152" decoding="async">
+  </figure>
 
   <div class="studio-stage">
     <section class="studio-panel{% if studio_tab == 'apps' %} is-shown{% endif %}" data-studio-panel="apps" {% if studio_tab != 'apps' %}hidden{% endif %} role="tabpanel">
       <div class="studio-section-head">
         <h2>Vos applications</h2>
-        <p>{{ applications|length }} fiche{{ applications|length|pluralize }}</p>
+        {% if app_total %}<a class="studio-publish" href="{% url 'hub:submit' %}"><span>Nouvelle application</span><i aria-hidden="true">{% ui_icon 'plus' %}</i></a>{% endif %}
       </div>
-      <div class="studio-app-list">
+      {% if app_total %}
+      <ul class="studio-kpis">
+        <li><strong>{{ app_total|short_count }}</strong><span>fiches</span></li>
+        <li><strong>{{ audience.published|short_count }}</strong><span>publiées</span></li>
+        <li><strong>{{ audience.likes|default:0|short_count }}</strong><span>favoris</span></li>
+        <li><strong>{{ audience.reviews|default:0|short_count }}</strong><span>avis</span></li>
+      </ul>
+      <form class="studio-tools" method="get" action="{% url 'hub:dashboard' %}">
+        <input type="hidden" name="vue" value="apps">
+        <input type="hidden" name="etat" value="{{ app_etat }}">
+        <label class="studio-search">{% ui_icon 'search' %}<input type="search" name="q" value="{{ app_query }}" placeholder="Rechercher une fiche" data-studio-query autocomplete="off"></label>
+        <div class="studio-chips" role="group" aria-label="Filtrer par état">
+          <a href="{% url 'hub:dashboard' %}?vue=apps{% if app_query %}&q={{ app_query|urlencode }}{% endif %}" class="{% if not app_etat %}is-on{% endif %}" data-studio-status="">Toutes</a>
+          <a href="{% url 'hub:dashboard' %}?vue=apps&etat=draft{% if app_query %}&q={{ app_query|urlencode }}{% endif %}" class="{% if app_etat == 'draft' %}is-on{% endif %}" data-studio-status="draft">À finaliser</a>
+          <a href="{% url 'hub:dashboard' %}?vue=apps&etat=review{% if app_query %}&q={{ app_query|urlencode }}{% endif %}" class="{% if app_etat == 'review' %}is-on{% endif %}" data-studio-status="review">En validation</a>
+          <a href="{% url 'hub:dashboard' %}?vue=apps&etat=published{% if app_query %}&q={{ app_query|urlencode }}{% endif %}" class="{% if app_etat == 'published' %}is-on{% endif %}" data-studio-status="published">Publiées</a>
+        </div>
+      </form>
+      {% endif %}
+      <div class="studio-app-list" data-studio-list>
+        {% if app_total %}
         {% for app in applications %}
-        <article class="studio-app">
+        <article class="studio-app" data-studio-row data-name="{{ app.name|lower }}" data-status="{{ app.status }}">
           <a class="studio-app-main" href="{% url 'hub:submission' app.public_id %}">
             {% include 'hub/_icon.html' with app=app %}
             <div class="studio-app-copy">
               <h3>{{ app.name }}</h3>
-              <p>{{ app.category.name }} · {{ app.get_status_display }}</p>
+              <p>{{ app.category.name }}</p>
             </div>
+            <span class="studio-status status-{{ app.status }}">{{ app.get_status_display }}</span>
+            <ul class="studio-stats">
+              <li><strong>{{ app.like_count|default:0|compact_int }}</strong><span>favoris</span></li>
+              <li><strong>{% if app.review_total %}{{ app.rating_avg|floatformat:1 }}{% else %}—{% endif %}</strong><span>note</span></li>
+              <li><strong>{{ app.review_total|default:0|compact_int }}</strong><span>avis</span></li>
+            </ul>
             {% ui_icon 'chevron-right' %}
           </a>
-          <ul class="studio-stats">
-            <li>{% ui_icon 'heart' %}<strong>{{ app.like_count|default:0|compact_int }}</strong><span>favoris</span></li>
-            <li>{% ui_icon 'star' %}<strong>{% if app.review_total %}{{ app.rating_avg|floatformat:1 }}{% else %}—{% endif %}</strong><span>note</span></li>
-            <li>{% ui_icon 'message' %}<strong>{{ app.review_total|default:0|compact_int }}</strong><span>avis</span></li>
-          </ul>
+          {% if app.status == "published" and boost_offers %}
+          <button type="button" class="studio-spotlight" data-spotlight data-spotlight-name="{{ app.name }}" data-spotlight-action="{% url 'hub:boost' app.public_id %}">
+            <span class="studio-spotlight-ico" aria-hidden="true">{% ui_icon 'rocket' %}</span>
+            <span>Booster</span>
+          </button>
+          {% endif %}
         </article>
         {% empty %}
+        <p class="studio-none">Aucune fiche ne correspond.</p>
+        {% endfor %}
+        {% else %}
         <div class="studio-empty">
           <h3>Votre première application commence ici.</h3>
           <p>Publiez un service utile. Les favoris, notes et avis s’afficheront sur chaque fiche.</p>
           <a class="studio-publish" href="{% url 'hub:submit' %}"><span>Publier une app</span><i aria-hidden="true">{% ui_icon 'plus' %}</i></a>
         </div>
-        {% endfor %}
+        {% endif %}
       </div>
+      <p class="studio-none" data-studio-none hidden>Aucune fiche ne correspond.</p>
+      {% if applications.paginator.num_pages > 1 %}
+      <nav class="studio-pager" aria-label="Pages des fiches">
+        {% if applications.has_previous %}<a href="{% url 'hub:dashboard' %}?vue=apps&page={{ applications.previous_page_number }}{% if app_query %}&q={{ app_query|urlencode }}{% endif %}{% if app_etat %}&etat={{ app_etat }}{% endif %}">Précédent</a>{% endif %}
+        <span>{{ applications.number }} / {{ applications.paginator.num_pages }}</span>
+        {% if applications.has_next %}<a href="{% url 'hub:dashboard' %}?vue=apps&page={{ applications.next_page_number }}{% if app_query %}&q={{ app_query|urlencode }}{% endif %}{% if app_etat %}&etat={{ app_etat }}{% endif %}">Suivant</a>{% endif %}
+      </nav>
+      {% endif %}
+      {% if boost_offers %}
+      <template id="spotlight-sheet">
+        <div class="spotlight-sheet">
+          <div class="spotlight-pitch">
+            <div class="spotlight-hero">
+              <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="864" height="1152">
+            </div>
+            <p class="spotlight-lead">Faites voir <strong data-spotlight-app>votre application</strong> dès l'accueil.</p>
+            <ul>
+              <li>Elle rejoint les sections les plus regardées.</li>
+              <li>Les consultations et les ouvertures montent pendant la durée choisie.</li>
+              <li>Un seul paiement, par Paiement Mobile.</li>
+            </ul>
+          </div>
+          <div class="spotlight-offers">
+            {% for offer in boost_offers %}
+            <article class="spotlight-offer" data-offer-id="{{ offer.pk }}" data-offer-title="{{ offer.title }}" data-offer-amount="{{ offer.price }}" data-offer-text="{% if offer.code == "vitrine" %}Visible dans Notre Sélection et dans En ce moment.{% elif offer.section %}Visible dans la section « {{ offer.section.title }} ».{% else %}Visible dans une section de l'accueil.{% endif %}" data-offer-price="{{ offer.price }} FCFA · {{ offer.days }} jour{{ offer.days|pluralize }}">
+              <div class="spotlight-offer-head">
+                <span class="spotlight-offer-ico{% if offer.code != 'vitrine' %} is-custom{% endif %}" aria-hidden="true">{% if offer.code == "vitrine" %}{% ui_icon "rocket" %}{% else %}{% ui_icon "sparkles" %}{% endif %}</span>
+                <h3>{{ offer.title }}</h3>
+              </div>
+              <p>{% if offer.code == "vitrine" %}Visible dans Notre Sélection et dans En ce moment.{% elif offer.section %}Visible dans la section « {{ offer.section.title }} ».{% else %}Visible dans une section de l'accueil.{% endif %}</p>
+              <p class="spotlight-meta"><strong>{{ offer.price }} FCFA</strong> · {{ offer.days }} jour{{ offer.days|pluralize }}</p>
+              <button type="button" data-spotlight-choose>Choisir</button>
+            </article>
+            {% endfor %}
+          </div>
+          <div class="spotlight-pay" hidden>
+            <button type="button" class="spotlight-pay-backdrop" data-spotlight-pay-close aria-label="Fermer"></button>
+            <div class="spotlight-pay-card" role="dialog" aria-modal="true" aria-labelledby="spotlight-pay-title">
+              <p class="spotlight-pay-kicker">Paiement</p>
+              <h3 id="spotlight-pay-title" data-pay-title></h3>
+              <p data-pay-text></p>
+              <p class="spotlight-pay-price" data-pay-price></p>
+              <p class="spotlight-pay-error" data-pay-error hidden></p>
+              <p class="spotlight-pay-ok" data-pay-ok hidden><span class="spotlight-pay-check" aria-hidden="true">✓</span>Ouverture du paiement…</p>
+              <form method="post" action="">
+                {% csrf_token %}
+                <input type="hidden" name="offer" value="">
+                <button type="submit" data-pay-submit>Payer</button>
+              </form>
+              <button type="button" class="spotlight-pay-back" data-spotlight-pay-close>Retour aux offres</button>
+            </div>
+          </div>
+        </div>
+      </template>
+      {% endif %}
     </section>
 
     <section class="studio-panel{% if studio_tab == 'audience' %} is-shown{% endif %}" data-studio-panel="audience" {% if studio_tab != 'audience' %}hidden{% endif %} role="tabpanel">
+      {% if not audience_app %}
       <div class="studio-section-head">
         <h2>Audience</h2>
         <p>{% if audience.published %}{{ audience.published }} app{{ audience.published|pluralize }} publiée{{ audience.published|pluralize }}{% else %}Aucune app publiée{% endif %}</p>
       </div>
-      {% if published_apps %}
-      <ul class="studio-app-list">
+      {% endif %}
+      {% if audience_app %}
+      <a class="studio-back" href="{% url 'hub:dashboard' %}?vue=audience">{% ui_icon 'back' %} Audience</a>
+      <div class="studio-section-head">
+        <h2>{{ audience_app.name }}</h2>
+        <p>{{ audience_app.category }}</p>
+      </div>
+      {% if metric_chart %}{% include "hub/_metric_chart.html" %}{% endif %}
+      <dl class="studio-facts">
+        <div><dt>Note</dt><dd>{% if audience_app.rating_avg %}{{ audience_app.rating_avg|floatformat:1 }} / 5{% else %}Aucun avis{% endif %}</dd></div>
+        <div><dt>Publiée le</dt><dd>{% if audience_app.reviewed_at %}{{ audience_app.reviewed_at|date:"d/m/Y à H:i" }}{% else %}{{ audience_app.created_at|date:"d/m/Y à H:i" }}{% endif %}</dd></div>
+        <div><dt>Créée le</dt><dd>{{ audience_app.created_at|date:"d/m/Y à H:i" }}</dd></div>
+        <div><dt>Abonnement</dt><dd>{% if audience_app.is_admin_added %}Offert{% elif audience_app.coverage_until %}jusqu'au {{ audience_app.coverage_until|date:"d/m/Y à H:i" }}{% else %}Aucun règlement{% endif %}</dd></div>
+        <div><dt>Tarif</dt><dd>{% if audience_app.is_admin_added %}Offert{% else %}{{ audience_app.fee_amount }} FCFA / an{% endif %}</dd></div>
+      </dl>
+      <h3 class="studio-sub">Paiements</h3>
+      {% if audience_app.recent_payments %}
+      <div class="studio-pays">
+        {% for payment in audience_app.recent_payments %}
+        <div class="studio-pay">
+          <div><strong>{{ payment.amount }} FCFA</strong><small>{{ payment.reference }}</small></div>
+          <div><span>{{ payment.get_status_display }}</span><small>{% if payment.verified_at %}{{ payment.verified_at|date:"d/m/Y à H:i" }}{% else %}{{ payment.created_at|date:"d/m/Y à H:i" }}{% endif %}</small></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% elif audience_app.is_admin_added %}
+      <p>Cette fiche a été offerte par l'administration.</p>
+      {% else %}
+      <p>Aucun paiement enregistré.</p>
+      {% endif %}
+      <p class="studio-sub"><a href="{{ audience_app.get_absolute_url }}">Voir la fiche publique</a></p>
+      {% elif audience.published %}
+      {% if metric_chart %}{% include "hub/_metric_chart.html" %}{% endif %}
+      <div class="studio-app-list">
         {% for app in published_apps %}
-        <li class="studio-app">
-          <a class="studio-app-main" href="{{ app.get_absolute_url }}">
+        <article class="studio-app">
+          <a class="studio-app-main is-metrics" href="{% url 'hub:dashboard' %}?vue=audience&app={{ app.public_id }}">
             {% include 'hub/_icon.html' with app=app %}
             <div class="studio-app-copy">
               <h3>{{ app.name }}</h3>
               <p>Fiche publique</p>
             </div>
+            <span class="studio-status status-published">Publiée</span>
+            <ul class="studio-stats">
+              <li><strong>{{ app.like_count|default:0|short_count }}</strong><span>favoris</span></li>
+              <li><strong>{{ app.review_total|default:0|short_count }}</strong><span>avis</span></li>
+              <li><strong>{{ app.view_count|default:0|short_count }}</strong><span>consultations</span></li>
+              <li><strong>{{ app.open_count|default:0|short_count }}</strong><span>ouvertures</span></li>
+            </ul>
             {% ui_icon 'chevron-right' %}
           </a>
-          <ul class="studio-stats">
-            <li>{% ui_icon 'heart' %}<strong>{{ app.like_count|default:0|compact_int }}</strong><span>favoris</span></li>
-            <li>{% ui_icon 'star' %}<strong>{% if app.review_total %}{{ app.rating_avg|floatformat:1 }}{% else %}—{% endif %}</strong><span>note</span></li>
-            <li>{% ui_icon 'message' %}<strong>{{ app.review_total|default:0|compact_int }}</strong><span>avis</span></li>
-          </ul>
-        </li>
+        </article>
         {% endfor %}
-      </ul>
+      </div>
+      {% if published_apps.paginator.num_pages > 1 %}
+      <nav class="studio-pager" aria-label="Pages de l'audience">
+        {% if published_apps.has_previous %}<a href="{% url 'hub:dashboard' %}?vue=audience&apage={{ published_apps.previous_page_number }}">Précédent</a>{% endif %}
+        <span>{{ published_apps.number }} / {{ published_apps.paginator.num_pages }}</span>
+        {% if published_apps.has_next %}<a href="{% url 'hub:dashboard' %}?vue=audience&apage={{ published_apps.next_page_number }}">Suivant</a>{% endif %}
+      </nav>
+      {% endif %}
       {% else %}
       <div class="studio-empty">
         <h3>Rien à mesurer pour l’instant.</h3>
-        <p>Dès qu’une fiche est publiée, vous verrez les favoris, la note et les avis de chaque application.</p>
+        <p>Dès qu’une fiche est publiée, vous verrez les favoris, les avis, les consultations et les ouvertures.</p>
       </div>
       {% endif %}
     </section>

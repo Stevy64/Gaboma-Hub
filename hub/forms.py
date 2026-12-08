@@ -70,9 +70,28 @@ class ProfilePhotoForm(forms.ModelForm):
         model = UserProfile
         fields = ["photo"]
 
+class MultipleImageInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class ShowcaseField(forms.FileField):
+    def clean(self, data, initial=None):
+        if not data:
+            return []
+        uploads = data if isinstance(data, (list, tuple)) else [data]
+        checker = PublicImageField()
+        return [checker.clean(upload) for upload in uploads if upload]
+
+
 class ApplicationForm(ApplicationImagesMixin, forms.ModelForm):
     logo = ApplicationImagesMixin.logo
     banner = ApplicationImagesMixin.banner
+    showcase = ShowcaseField(
+        label="Images de votre application",
+        required=False,
+        help_text="Au moins deux images de l'application. JPG, PNG ou WebP · 5 Mo maximum chacune.",
+        widget=MultipleImageInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
     confirmation = forms.BooleanField(label="Je suis autorisé à présenter cette application, la fiche est exacte, et j'accepte les conditions d'utilisation.")
     class Meta:
         model = Application
@@ -90,6 +109,17 @@ class ApplicationForm(ApplicationImagesMixin, forms.ModelForm):
         self.fields["creator_name"].required = True
         self.fields["category"].empty_label = "Choisir une catégorie"
         self.fields["about"].widget = forms.Textarea(attrs={"rows": 5, "placeholder": "À quoi sert votre app ? À qui s'adresse-t-elle ?"})
+
+    def clean(self):
+        cleaned = super().clean()
+        encoded = cleaned.get("showcase") or []
+        if not isinstance(encoded, list):
+            encoded = [encoded] if encoded else []
+        existing = self.instance.photos.count() if getattr(self.instance, "pk", None) else 0
+        if "showcase" not in self.errors and existing + len(encoded) < 2:
+            self.add_error("showcase", "Ajoutez au moins deux images de votre application.")
+        cleaned["showcase"] = encoded
+        return cleaned
 
 class StarRating(forms.RadioSelect):
     option_template_name = "hub/widgets/star_option.html"

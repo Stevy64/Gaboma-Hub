@@ -7,7 +7,8 @@ from django import forms
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 def application_image_path(instance, filename):
-    return f"applications/{instance.public_id}/{uuid.uuid4().hex}.webp"
+    owner = getattr(instance, "application", None) or instance
+    return f"applications/{owner.public_id}/{uuid.uuid4().hex}.webp"
 
 def editorial_image_path(instance, filename):
     return f"editorial/{uuid.uuid4().hex}.webp"
@@ -53,5 +54,5 @@ class PublicImageField(forms.ImageField):
             raise forms.ValidationError("Ce fichier n'est pas une image valide ou il est trop volumineux.")
 
 class ApplicationImagesMixin:
-    logo = PublicImageField(label="Logo", required=False, help_text="JPG, PNG ou WebP · 5 Mo maximum. Format carré conseillé : 512 × 512 px.", widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}))
+    logo = PublicImageField(label="Icône", required=False, help_text="JPG, PNG ou WebP · 5 Mo maximum. Format carré conseillé : 512 × 512 px.", widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}))
     banner = PublicImageField(label="Bannière", required=False, help_text="JPG, PNG ou WebP · 5 Mo maximum. Format paysage conseillé : 1600 × 900 px.", widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}))

@@ -17,6 +17,20 @@
   </form>
   {% endif %}
 </section>
+<section class="panel tight">
+  <h2>Mode de publication</h2>
+  <p class="lead">Un seul mode est actif. Le mode payant, via Paiement Mobile, est celui de départ.{% if listing_mode == "free" and free_until %} Gratuit jusqu'au {{ free_until|date:"d/m/Y H:i" }}.{% endif %}</p>
+  {% if can_edit_pay and can_edit_settings %}
+  <form class="stack" method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="mode">
+    <label class="switch"><input type="radio" name="listing_mode" value="paid" {% if listing_mode != "free" %}checked{% endif %}><span class="knob" aria-hidden="true"></span><span>Payant</span></label>
+    <label class="switch"><input type="radio" name="listing_mode" value="free" {% if listing_mode == "free" %}checked{% endif %}><span class="knob" aria-hidden="true"></span><span>Gratuit</span></label>
+    <label for="free-days">Fenêtre gratuite, en jours</label>
+    <input class="control" id="free-days" type="number" name="days" min="1" max="365" value="7">
+    <button class="act peach" type="submit"><span>Enregistrer le mode</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+  </form>
+  {% endif %}
+</section>
 <details class="fold{% if q or status %} is-open{% endif %}" open>
   <summary><span>{% include "console/_icon.html" with name="search" %}Rechercher un paiement</span></summary>
 <form class="filters" method="get">
@@ -41,7 +55,7 @@
       <tr>
         <td data-label="Paiement">
           <a class="entity" {% if can_apps %}href="{% url 'console:application' payment.application_id %}"{% endif %}>
-            <span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="card" %}</span>
+            {% include "hub/_icon.html" with app=payment.application %}
             <span><strong>{{ payment.application }}</strong><small>{{ payment.reference }}{% if payment.valid_until %} · jusqu'au {{ payment.valid_until|date:"d/m/Y" }}{% endif %}</small></span>
           </a>
         </td>

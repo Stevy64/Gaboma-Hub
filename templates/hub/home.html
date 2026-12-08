@@ -21,7 +21,7 @@
       <i aria-hidden="true"></i>
       <span>Réunies pour vous</span>
       <i aria-hidden="true"></i>
-      <span>100&nbsp;% créateurs gabonais</span>
+      <span><strong>{{ visitor_count|default:0|short_count }}</strong> Visiteurs</span>
     </div>
     {% if categories %}
     <div class="hero-quick-cats" aria-label="Catégories populaires">
@@ -48,11 +48,11 @@
   <h2 id="apps-title" class="sr-only">{% if favorites_only %}Vos favoris{% else %}{{ appearance.catalogue_title|default:"Rechercher une application" }}{% endif %}</h2>
   {% include 'hub/_filters.html' %}
   {% if favorites_only and not user.is_authenticated %}<div class="empty-state"><h3>Vos essentiels vous attendent.</h3><p>Connectez-vous pour retrouver vos favoris sur tous vos appareils.</p><a class="primary-button button-link" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Se connecter</a></div>{% else %}
-  <div class="stay-for-you{% if is_filtered %} is-results-grid{% endif %}"{% if not is_filtered %} data-stay-rail{% endif %}>
   {% if is_filtered %}
+  <div class="stay-for-you is-results-grid">
   <div class="search-results-head">
     <div class="search-results-copy">
-      <h3>{% if favorites_only %}Vos favoris{% elif query %}Résultats pour « {{ query }} »{% elif selected_category_name %}{{ selected_category_name }}{% elif sort == 'rating' %}Les mieux notées{% else %}Toutes les applications{% endif %}</h3>
+      <h3>{% if section_title %}{{ section_title }}{% elif favorites_only %}Vos favoris{% elif query %}Résultats pour « {{ query }} »{% elif selected_category_name %}{{ selected_category_name }}{% elif sort == 'rating' %}Les mieux notées{% else %}Toutes les applications{% endif %}</h3>
       <p class="search-results-meta" data-feed-meta data-feed-total="{{ total }}">
         {% if total %}
           <span data-feed-shown>{{ applications|length }}</span>{% if catalogue_page.has_next %} sur {{ total }}{% endif %} application{{ total|pluralize }}
@@ -63,18 +63,31 @@
     </div>
     <a class="search-results-reset" href="{% url 'hub:home' %}">Tout effacer</a>
   </div>
-  {% else %}
-  <div class="stay-rail-head"><h3>Applications pour vous</h3><div class="stay-rail-nav"><button type="button" data-stay-dir="-1" aria-label="Applications précédentes">{% ui_icon 'chevron-left' %}</button><button type="button" data-stay-dir="1" aria-label="Applications suivantes">{% ui_icon 'chevron-right' %}</button></div></div>
-  {% endif %}
-  <div id="app-catalogue" class="app-grid layout-{{ layout }}{% if is_filtered %} is-feed-grid{% endif %}" data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>{% if favorites_only %}Choisissez vos essentiels.{% else %}Aucune application trouvée.{% endif %}</h3><p>{% if favorites_only %}Touchez le cœur d'une application pour la retrouver ici.{% else %}Essayez un autre nom ou une autre catégorie.{% endif %}</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
+  <div id="app-catalogue" class="app-grid layout-{{ layout }} is-feed-grid is-pending" data-skeleton-rail data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>{% if favorites_only %}Choisissez vos essentiels.{% else %}Aucune application trouvée.{% endif %}</h3><p>{% if favorites_only %}Touchez le cœur d'une application pour la retrouver ici.{% else %}Essayez un autre nom ou une autre catégorie.{% endif %}</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
   </div>
   {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
-  {% for rail in browse_rails %}
-  <section class="stay-carousel stay-rail-{{ rail.layout|default:'square' }}" data-stay-rail aria-labelledby="rail-{{ rail.slug }}">
-    <div class="stay-rail-head"><h3 id="rail-{{ rail.slug }}">{{ rail.title }}</h3><div class="stay-rail-nav"><button type="button" data-stay-dir="-1" aria-label="{{ rail.title }}, précédentes">{% ui_icon 'chevron-left' %}</button><button type="button" data-stay-dir="1" aria-label="{{ rail.title }}, suivantes">{% ui_icon 'chevron-right' %}</button></div></div>
-    <div class="stay-rail">{% for app in rail.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}</div>
+  {% else %}
+  {% for block in home_flow %}
+  {% if block.kind == "catalogue" %}
+  <div class="stay-for-you" data-stay-rail>
+    <div class="stay-rail-head"><h3>{{ block.title }}</h3><a class="stay-more" href="{% url 'hub:home' %}?section={{ block.slug }}#applications">Voir plus</a></div>
+    <div id="app-catalogue" class="app-grid layout-{{ layout }} is-pending" data-skeleton-rail data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>Aucune application trouvée.</h3><p>Essayez un autre nom ou une autre catégorie.</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
+  </div>
+  {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
+  {% else %}
+  <section class="stay-carousel stay-rail-{{ block.layout|default:'square' }}" data-stay-rail aria-labelledby="rail-{{ block.slug }}">
+    <div class="stay-rail-head"><h3 id="rail-{{ block.slug }}">{{ block.title }}</h3><a class="stay-more" href="{{ block.more_url }}">Voir plus</a></div>
+    <div class="stay-rail is-pending" data-skeleton-rail>{% for app in block.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}</div>
   </section>
+  {% endif %}
+  {% empty %}
+  <div class="stay-for-you" data-stay-rail>
+    <div class="stay-rail-head"><h3>Applications pour vous</h3><a class="stay-more" href="{% url 'hub:home' %}?section=pour-vous#applications">Voir plus</a></div>
+    <div id="app-catalogue" class="app-grid layout-{{ layout }} is-pending" data-skeleton-rail data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>Aucune application trouvée.</h3><p>Essayez un autre nom ou une autre catégorie.</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
+  </div>
+  {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
   {% endfor %}
+  {% endif %}
   {% for section in catalogue_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
   {% if catalogue_page.has_next %}
   <div class="catalogue-sentinel{% if is_filtered %} is-feed-sentinel{% endif %}" data-next="{{ catalogue_next }}" data-total="{{ total }}">
@@ -109,4 +122,17 @@
   {% endif %}
 </section>
 {% if not is_filtered %}</div>{% endif %}
+<script>
+document.querySelectorAll("[data-skeleton-rail]").forEach((rail) => {
+  rail.classList.remove("is-pending");
+  rail.querySelectorAll(".compact-cover.is-pending").forEach((cover) => {
+    const image = cover.querySelector("img");
+    const done = () => cover.classList.remove("is-pending");
+    if (!image || image.complete) { done(); return; }
+    image.addEventListener("load", done, { once: true });
+    image.addEventListener("error", done, { once: true });
+    window.setTimeout(done, 1200);
+  });
+});
+</script>
 {% endblock %}

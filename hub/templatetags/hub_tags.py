@@ -15,6 +15,28 @@ def compact_int(value):
         number = 0
     return f"{number:,}".replace(",", "\u202f")
 
+def _short_unit(number, unit):
+    scaled = number / unit
+    if scaled >= 10 or scaled == int(scaled):
+        return str(int(scaled))
+    return f"{scaled:.1f}".replace(".", ",")
+
+@register.filter
+def short_count(value):
+    try:
+        number = int(value or 0)
+    except (TypeError, ValueError):
+        number = 0
+    sign = "-" if number < 0 else ""
+    number = abs(number)
+    if number < 1000:
+        return f"{sign}{number}"
+    if number < 1_000_000:
+        return f"{sign}{_short_unit(number, 1000)}K"
+    if number < 1_000_000_000:
+        return f"{sign}{_short_unit(number, 1_000_000)}M"
+    return f"{sign}{_short_unit(number, 1_000_000_000)}B"
+
 # Tracés locaux partagés : aucun script ni téléchargement d'icônes externe.
 ICONS = {
     "grid": '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
@@ -32,6 +54,7 @@ ICONS = {
     "check": '<path d="m5 12 4 4L19 6"/>',
     "shield": '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',
     "heart": '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>',
+    "stats": '<path d="M4 19V5M4 19h16"/><path d="M8 16v-4M12 16V8M16 16v-7"/>',
     "star": '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "arrow": '<path d="M5 12h14m-6-6 6 6-6 6"/>',
@@ -55,6 +78,7 @@ ICONS = {
     "search": '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
     "compass": '<circle cx="12" cy="12" r="9"/><polygon points="15.8 8.2 13.8 13.8 8.2 15.8 10.2 10.2 15.8 8.2"/>',
     "bell": '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+    "rocket": '<path d="M4.5 16.5c-1.5 1.5-2 4.5-2 4.5s3-.5 4.5-2a2.1 2.1 0 0 0-2.5-2.5Z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2Z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
 }
 
 @register.simple_tag
@@ -82,7 +106,7 @@ def model_icon(object_name):
 
 @register.simple_tag
 def field_icon(name):
-    mapping = {"username": "user", "email": "mail", "phone_number": "whatsapp", "name": "grid", "category": "grid", "creator_name": "user", "creator_city": "pin", "description": "text", "about": "text", "website_url": "link", "logo": "image", "banner": "image", "color": "palette", "confirmation": "shield", "comment": "message", "rating": "star"}
+    mapping = {"username": "user", "email": "mail", "phone_number": "whatsapp", "name": "grid", "category": "grid", "creator_name": "user", "creator_city": "pin", "description": "text", "about": "text", "website_url": "link", "logo": "image", "banner": "image", "showcase": "image", "color": "palette", "confirmation": "shield", "comment": "message", "rating": "star"}
     return ui_icon("lock" if "password" in name else mapping.get(name, "text"))
 
 

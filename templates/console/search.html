@@ -10,7 +10,7 @@
   {% if apps %}
   <ul class="plain">
     {% for app in apps %}
-    <li><a class="entity" href="{% url 'console:application' app.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="grid" %}</span><span><strong>{{ app.name }}</strong><small>{{ app.get_status_display }} · {{ app.pay_label }}</small></span></a></li>
+    <li><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><strong>{{ app.name }}</strong><small>{{ app.get_status_display }} · {{ app.pay_label }}</small></span></a></li>
     {% endfor %}
   </ul>
   {% else %}<p class="empty">Aucune application.</p>{% endif %}

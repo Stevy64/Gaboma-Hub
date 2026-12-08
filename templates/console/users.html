@@ -28,7 +28,7 @@
       {% for account in page %}
       <tr>
         <td data-label="Compte"><a class="entity" href="{% url 'console:user_action' account.pk %}"><span class="entity-mark" aria-hidden="true">{% include "console/_icon.html" with name="user" %}</span><span><strong>{{ account.get_username }}</strong><small>{{ account.email|default:"Sans e-mail" }}</small></span></a></td>
-        <td data-label="État"><span class="pill">{% if account.is_active %}Actif{% else %}Suspendu{% endif %}{% if account.is_staff %} · équipe{% endif %}</span></td>
+        <td data-label="État">{% if account.is_active %}<span class="tag tag-ok"><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>Actif{% if account.is_staff %} · équipe{% endif %}</span>{% else %}<span class="tag tag-bad"><i aria-hidden="true">{% include "console/_icon.html" with name="eye-off" %}</i>Suspendu{% if account.is_staff %} · équipe{% endif %}</span>{% endif %}</td>
         <td data-label="Apps">{{ account.app_count }}</td>
         <td data-label="Inscription">{{ account.date_joined|date:"d/m/Y" }}</td>
         <td class="actions" data-label="Actions">

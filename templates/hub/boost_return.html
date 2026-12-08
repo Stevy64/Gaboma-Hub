@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% load hub_tags %}
+{% block title %}Mise en avant · Gaboma Hub{% endblock %}
+{% block body_class %}account-studio {% endblock %}
+{% block content %}
+<section class="page-shell studio-shell">
+  <div class="studio-section-head">
+    <h2>{{ order.offer.title }}</h2>
+    <p>{{ order.get_status_display }} · {{ order.amount }} FCFA</p>
+  </div>
+  <p>{{ order.verification_message|default:"Le paiement est en cours de confirmation auprès de Paiement Mobile." }}</p>
+  <p><a class="studio-back" href="{% url 'hub:dashboard' %}">{% ui_icon 'back' %} Retour à l'espace</a></p>
+</section>
+{% endblock %}

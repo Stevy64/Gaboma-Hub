@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db.models import Sum
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import Client, RequestFactory, TestCase, override_settings
@@ -20,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 from .admin import ApplicationAdmin, AppearanceAdmin
 from .forms import ApplicationForm
-from .models import Application, CatalogueFilter, Category, Favorite, HeroSlide, Payment, PaymentEvent, Review, HubAppearance, HubVisitor, Advertisement, SubmissionNotice
+from .models import Application, AppDailyStat, CatalogueFilter, Category, Favorite, HeroSlide, HomeSection, LoginEvent, Payment, PaymentEvent, Review, HubAppearance, HubVisitor, Advertisement, SubmissionNotice
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, exact_amount, start_checkout, verify_payment
 from .payments.singpay import SingPayService
 
@@ -114,7 +115,7 @@ class HomepageOptionsTests(HubTestCase):
         response = self.client.get("/")
         self.assertEqual(response.context["layout"], "grid")
         self.assertContains(response, 'aria-label="Affichage des applications"')
-        self.assertContains(response, 'class="app-grid layout-grid"')
+        self.assertContains(response, 'class="app-grid layout-grid is-pending"')
         self.assertContains(response, 'name="affichage" value="grid"')
     def test_hero_background_can_be_enabled_disabled_and_removed(self):
         appearance = HubAppearance.objects.create(hero_background="editorial/hero.webp")
@@ -207,11 +208,12 @@ class CommunityTests(HubTestCase):
         self.assertIn("logo", form.errors)
     def test_uploaded_images_saved_as_webp_and_existing_images_kept(self):
         self.client.force_login(self.user)
-        response = self.client.post(reverse("hub:submit"), {"name": "Nouvelle app", "category": self.category.pk, "creator_name": "Équipe", "description": "Présentation", "about": "Texte complet", "website_url": "https://example.com", "color": "blue", "confirmation": "on", "logo": self.image_upload(), "banner": self.image_upload()})
+        response = self.client.post(reverse("hub:submit"), {"name": "Nouvelle app", "category": self.category.pk, "creator_name": "Équipe", "description": "Présentation", "about": "Texte complet", "website_url": "https://example.com", "color": "blue", "confirmation": "on", "logo": self.image_upload(), "banner": self.image_upload(), "showcase": [self.image_upload("une.png"), self.image_upload("deux.png")]})
         self.assertEqual(response.status_code, 302)
         app = Application.objects.get(name="Nouvelle app")
         self.assertTrue(app.logo.name.endswith(".webp"))
         self.assertTrue(app.banner.name.endswith(".webp"))
+        self.assertEqual(app.photos.count(), 2)
         with app.logo.open("rb") as stream:
             self.assertEqual(Image.open(stream).format, "WEBP")
         form = ApplicationForm(instance=app)
@@ -372,14 +374,20 @@ class CatalogueTests(HubTestCase):
         self.assertEqual(opened.status_code, 302)
         self.assertEqual(opened.url, "https://example.com")
         self.app.refresh_from_db()
-        self.assertEqual(self.app.view_count, 1)
+        self.assertEqual(self.app.view_count, 2)
         self.assertEqual(self.app.open_count, 1)
         self.client.force_login(self.user)
         self.client.get(self.app.get_absolute_url())
+        self.client.get(reverse("hub:open-app", args=[self.app.slug]))
         self.app.refresh_from_db()
-        self.assertEqual(self.app.view_count, 1)
+        self.assertEqual(self.app.view_count, 3)
+        self.assertEqual(self.app.open_count, 2)
+        home = self.client.get("/")
+        self.assertContains(home, f'data-open="{reverse("hub:open-app", args=[self.app.slug])}"')
         dash = self.client.get(reverse("hub:dashboard"), {"vue": "audience"})
-        self.assertNotContains(dash, "Consultations")
+        self.assertContains(dash, "data-metric-chart")
+        self.assertContains(dash, "Consultations")
+        self.assertContains(dash, "Ouvertures")
         self.assertNotContains(dash, ">Clics<")
         self.assertContains(dash, "Favoris")
         self.assertContains(dash, "Avis")
@@ -391,6 +399,34 @@ class CatalogueTests(HubTestCase):
         self.assertNotContains(dash, "Espace créateur</p>")
         self.assertContains(dash, "Bonjour alice")
         self.assertContains(self.client.get(reverse("hub:dashboard")), "studio-stats")
+        detail = self.client.get(reverse("hub:dashboard"), {"vue": "audience", "app": self.app.public_id})
+        self.assertContains(detail, "data-metric-chart")
+        self.assertContains(detail, "Publiée le")
+        self.assertContains(detail, "Créée le")
+        self.assertContains(detail, self.app.name)
+        self.assertEqual(AppDailyStat.objects.filter(application=self.app).aggregate(total=Sum("views"))["total"], 3)
+        self.assertEqual(AppDailyStat.objects.filter(application=self.app).aggregate(total=Sum("opens"))["total"], 2)
+        self.client.force_login(self.other)
+        hidden = self.client.get(reverse("hub:dashboard"), {"vue": "audience", "app": self.app.public_id})
+        self.assertNotContains(hidden, "Publiée le")
+        self.assertNotContains(hidden, self.app.name)
+        self.client.force_login(self.admin)
+        staff = self.client.get(reverse("console:application", args=[self.app.pk]))
+        self.assertContains(staff, "data-metric-chart")
+        self.assertContains(staff, "tone-ok")
+        editor = self.client.get(reverse("console:user_action", args=[self.user.pk]))
+        self.assertContains(editor, "Toutes ses applications")
+        self.assertContains(editor, self.app.name)
+        self.client.force_login(self.user)
+    def test_login_history_is_visible_to_staff(self):
+        self.client.force_login(self.user)
+        self.assertTrue(LoginEvent.objects.filter(user=self.user).exists())
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:logins"))
+        self.assertContains(page, self.user.username)
+        self.assertContains(page, "Connexions")
+        account = self.client.get(reverse("console:user_action", args=[self.user.pk]))
+        self.assertContains(account, "Dernière connexion")
     def test_dashboard_accepts_a_profile_photo(self):
         from .models import UserProfile
         UserProfile.objects.update_or_create(user=self.user, defaults={"phone_number": "+24177009988"})
@@ -615,6 +651,25 @@ class PaymentTests(HubTestCase):
         payment.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertIsNone(payment.provider_transaction_id)
+    def test_dev_bypass_flag_does_not_skip_singpay(self):
+        self.client.force_login(self.user)
+        with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test", "transaction_id": "provider-bypass"})) as init:
+            response = self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"accept": "yes", "dev_bypass": "yes"})
+        self.assertTrue(init.called)
+        self.assertEqual(response.status_code, 302)
+        payment = Payment.objects.get()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertFalse((payment.provider_transaction_id or "").startswith("DEV-"))
+    def test_free_window_confirms_without_singpay(self):
+        HubAppearance.objects.create(listing_mode="free", free_until=timezone.now() + timedelta(days=3))
+        self.client.force_login(self.user)
+        with patch("hub.payments.services.singpay_service.init_payment") as init:
+            response = self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"accept": "yes"})
+        self.assertFalse(init.called)
+        self.assertEqual(response.status_code, 302)
+        payment = Payment.objects.get()
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        self.assertTrue(payment.provider_transaction_id.startswith("FREE-"))
     def test_forged_checkout_amount_ignored(self):
         self.client.force_login(self.user)
         with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test"})) as init:
@@ -693,7 +748,8 @@ class ManagedShowcaseTests(HubTestCase):
 
     def test_directory_cards_open_the_matching_catalogue(self):
         commerce = Category.objects.get(slug="commerce")
-        Application.objects.create(name="Boutique test", slug="boutique-test", category=commerce, description="Une boutique.", website_url="https://example.com", is_admin_added=True, status=Application.Status.PUBLISHED)
+        Application.objects.create(name="Boutique test", slug="boutique-test", category=commerce, description="Une boutique.", website_url="https://example.com", is_admin_added=True, is_premium=True, status=Application.Status.PUBLISHED)
+        Advertisement.objects.create(title="Offre test", image="editorial/test.webp", placement=Advertisement.Placement.HERO, is_active=True, section_title="À la une")
         home = self.client.get("/")
         html = home.content.decode()
         self.assertLess(html.find('data-stay-cat=""'), html.find('data-stay-cat="commerce"'))
@@ -703,12 +759,12 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertContains(home, 'id="category-filter"')
         self.assertContains(home, 'id="sort-filter"')
         self.assertNotContains(home, 'class="stay-tabs"')
-        self.assertNotContains(home, "Tout effacer")
+        self.assertNotContains(home, 'class="search-results-reset"')
         self.assertNotContains(home, "result-label")
-        self.assertContains(home, "La sélection Premium")
+        self.assertContains(home, "Notre Sélection")
         self.assertContains(home, "Nouveautés")
         self.assertContains(home, "Les plus populaires")
-        self.assertContains(home, 'stay-rail-banners')
+        self.assertContains(home, 'promo-layout-banners')
         self.assertContains(home, 'stay-rail-square')
         self.assertContains(home, 'data-stay-cat="commerce"')
         self.assertContains(home, 'data-stay-cat="administration"')
@@ -722,6 +778,39 @@ class ManagedShowcaseTests(HubTestCase):
         hidden.is_active = False
         hidden.save()
         self.assertNotContains(self.client.get("/"), ">Administration</span>")
+
+    def test_published_app_lists_the_paid_boost(self):
+        self.app.status = Application.Status.PUBLISHED
+        self.app.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("hub:boost", args=[self.app.public_id]))
+        self.assertContains(page, "Notre Sélection et En ce moment")
+        self.assertContains(page, "Payer 5000 FCFA")
+        space = self.client.get(reverse("hub:dashboard"))
+        self.assertContains(space, ">Booster<")
+        self.assertContains(space, "data-spotlight-choose")
+        self.assertContains(space, "Visible dans Notre Sélection et dans En ce moment.")
+        self.assertNotContains(space, "Mettre en avant")
+
+    @override_settings(**CONFIG)
+    def test_boost_choice_answers_in_place(self):
+        from hub.models import BoostOffer, BoostOrder
+        self.app.status = Application.Status.PUBLISHED
+        self.app.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.user)
+        offer = BoostOffer.objects.get(code="vitrine")
+        url = reverse("hub:boost", args=[self.app.public_id])
+        BoostOrder.objects.filter(application=self.app).delete()
+        with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test", "transaction_id": "boost-1"})):
+            ready = self.client.post(url, {"offer": offer.pk}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(ready.status_code, 200)
+        self.assertEqual(ready.json()["checkout_url"], "https://gateway.singpay.ga/pay/test")
+        BoostOrder.objects.filter(application=self.app).delete()
+        with patch("hub.payments.services.singpay_service.init_payment", return_value=(False, {})):
+            blocked = self.client.post(url, {"offer": offer.pk}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(blocked.status_code, 503)
+        self.assertFalse(blocked.json()["ok"])
+        self.assertIn("message", blocked.json())
 
     def test_admin_adds_and_retires_a_directory_filter(self):
         self.client.force_login(self.admin)
@@ -852,6 +941,21 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertEqual(saved.status_code, 302)
         self.assertEqual(HubAppearance.objects.get().submission_fee, 1800)
         self.assertEqual(self.client.get("/").context["submission_fee"], 1800)
+
+    def test_home_follows_the_section_order(self):
+        self.app.status = Application.Status.PUBLISHED
+        self.app.is_admin_added = True
+        self.app.save(update_fields=["status", "is_admin_added", "updated_at"])
+        sections = list(HomeSection.objects.filter(is_active=True).order_by("order", "pk"))
+        popular = next(section for section in sections if section.rank_key == "popular")
+        order = [popular.pk, *[section.pk for section in sections if section.pk != popular.pk]]
+        self.client.force_login(self.admin)
+        saved = self.client.post("/admin/sections/", {"action": "reorder", "order": ",".join(str(pk) for pk in order)}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(saved.status_code, 200)
+        html = self.client.get("/").content.decode()
+        self.assertLess(html.find("Les plus populaires"), html.find("Applications pour vous"))
+        self.assertContains(self.client.get("/admin/sections/"), "data-section-sort")
+        self.assertContains(self.client.get("/admin/applications/"), "app-icon")
 
 class TermsAndDirectoryTests(HubTestCase):
     def test_terms_are_public_and_the_directory_filters(self):

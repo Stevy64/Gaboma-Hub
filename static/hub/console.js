@@ -34,7 +34,7 @@
   };
   const settle = () => {
     window.clearTimeout(loadingTimer);
-    body.classList.remove("is-loading");
+    body.classList.remove("is-loading", "is-leaving");
   };
   window.addEventListener("pagehide", settle);
   window.addEventListener("pageshow", settle);
@@ -76,6 +76,7 @@
     const link = event.target.closest("a[href]");
     if (!link || link.target || link.origin !== location.origin || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.hasAttribute("download") || link.getAttribute("href").startsWith("#")) return;
+    body.classList.add("is-leaving");
     armLoading();
   });
 
@@ -151,9 +152,24 @@
       face.setAttribute("aria-expanded", "true");
       place();
     };
+    const paint = (option, target) => {
+      target.replaceChildren();
+      if (option && (option.dataset.logo || option.dataset.initials)) {
+        const badge = document.createElement(option.dataset.logo ? "img" : "span");
+        badge.className = "picker-mark" + (option.dataset.color ? " color-" + option.dataset.color : "");
+        if (option.dataset.logo) {
+          badge.src = option.dataset.logo;
+          badge.alt = "";
+        } else {
+          badge.textContent = option.dataset.initials || "";
+        }
+        target.append(badge);
+      }
+      target.append(document.createTextNode(option ? option.text : "Choisir"));
+    };
     const sync = () => {
       const current = select.options[select.selectedIndex];
-      value.textContent = current ? current.text : "Choisir";
+      paint(current || null, value);
       list.querySelectorAll("button").forEach((button) => {
         button.setAttribute("aria-selected", button.dataset.value === select.value ? "true" : "false");
       });
@@ -165,7 +181,7 @@
       button.type = "button";
       button.setAttribute("role", "option");
       button.dataset.value = option.value;
-      button.textContent = option.text;
+      paint(option, button);
       button.addEventListener("click", () => {
         select.value = option.value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -330,6 +346,77 @@
       } else {
         releaseMenu();
       }
+    });
+  }
+
+  const stack = document.querySelector("[data-section-sort]");
+  const orderForm = document.getElementById("section-order-form");
+  if (stack && orderForm) {
+    const token = orderForm.querySelector("[name=csrfmiddlewaretoken]");
+    const status = document.querySelector("[data-order-status]");
+    const ids = () => [...stack.querySelectorAll("[data-section-id]")].map((el) => el.dataset.sectionId).join(",");
+    stack.dataset.saved = ids();
+    const note = (text, ok) => {
+      if (!status) return;
+      status.hidden = false;
+      status.textContent = text;
+      status.style.color = ok ? "#157a42" : "#9b3b3b";
+    };
+    const save = () => {
+      const order = ids();
+      if (!token || order === stack.dataset.saved) return;
+      const previous = stack.dataset.saved;
+      stack.dataset.saved = order;
+      const payload = new FormData();
+      payload.append("action", "reorder");
+      payload.append("order", order);
+      payload.append("csrfmiddlewaretoken", token.value);
+      fetch(location.pathname, { method: "POST", body: payload, headers: { "X-Requested-With": "fetch" } })
+        .then((response) => {
+          if (!response.ok) throw new Error("order");
+          note("Ordre enregistré.", true);
+        })
+        .catch(() => {
+          stack.dataset.saved = previous;
+          note("L'ordre n'a pas pu être enregistré.", false);
+        });
+    };
+    stack.querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const item = button.closest("[data-section-id]");
+        if (!item) return;
+        const sibling = button.dataset.move === "up" ? item.previousElementSibling : item.nextElementSibling;
+        if (!sibling || !sibling.dataset.sectionId) return;
+        if (button.dataset.move === "up") stack.insertBefore(item, sibling);
+        else stack.insertBefore(sibling, item);
+        save();
+      });
+    });
+    stack.querySelectorAll("[data-drag-handle]").forEach((handle) => {
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        const item = handle.closest("[data-section-id]");
+        if (!item) return;
+        event.preventDefault();
+        item.classList.add("is-dragging");
+        const move = (ev) => {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY);
+          const target = under && under.closest("[data-section-id]");
+          if (!target || target === item || !stack.contains(target)) return;
+          const mid = target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
+          stack.insertBefore(item, ev.clientY > mid ? target.nextSibling : target);
+        };
+        const up = () => {
+          item.classList.remove("is-dragging");
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          save();
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+      });
     });
   }
 })();

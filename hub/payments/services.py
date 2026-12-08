@@ -7,7 +7,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
-from hub.models import Application, HubAppearance, Payment, covering_payments
+from hub.models import Application, BoostOrder, HubAppearance, Payment, covering_payments
+from hub.sections import activate_boost
 from .singpay import singpay_service, SUCCESS_STATUSES, FAILURE_STATUSES
 
 class PaymentUnavailable(Exception):
@@ -19,6 +20,35 @@ def checkout_url_is_safe(url):
         return parsed.scheme == "https" and parsed.hostname in settings.SINGPAY_CHECKOUT_HOSTS and not parsed.username and not parsed.password
     except (ValueError, TypeError):
         return False
+
+def grant_free_publication(application, user):
+    """Couvre l'abonnement sans SingPay, uniquement pendant la fenêtre gratuite."""
+    appearance = HubAppearance.current()
+    if not appearance.publication_is_free():
+        raise PaymentUnavailable("La publication est payante.")
+    if application.submitted_by_id != user.pk or application.is_admin_added:
+        raise ValidationError("Cette soumission ne vous appartient pas.")
+    with transaction.atomic():
+        app = Application.objects.select_for_update().get(pk=application.pk)
+        if app.status == Application.Status.ARCHIVED:
+            raise ValidationError("Un dossier archivé ne peut pas être renouvelé.")
+        paid = covering_payments(app.pk, app.fee_amount).first()
+        if paid:
+            return paid
+        payment = app.payments.filter(status=Payment.Status.PENDING).first()
+        if payment is None:
+            payment = Payment.objects.create(
+                application=app, user=user, amount=app.fee_amount, currency="XAF",
+                reference=f"HUB-{uuid.uuid4().hex.upper()}",
+            )
+        if not payment.provider_transaction_id:
+            payment.provider_transaction_id = f"FREE-{uuid.uuid4().hex}"
+        payment.status = Payment.Status.SUCCESS
+        payment.verified_at = timezone.now()
+        payment.verification_message = "Publication offerte par l'administration. Aucun encaissement SingPay."
+        payment.save(update_fields=["status", "provider_transaction_id", "verified_at", "verification_message", "updated_at"])
+    payment.refresh_from_db()
+    return payment
 
 def start_checkout(application, user):
     if application.submitted_by_id != user.pk or application.is_admin_added:
@@ -66,6 +96,40 @@ def start_checkout(application, user):
         Payment.objects.filter(pk=payment.pk).update(verification_message="Identifiant prestataire déjà utilisé. Vérification administrative requise.")
     payment.refresh_from_db()
     return payment
+
+def start_boost_checkout(application, user, offer):
+    if application.submitted_by_id != user.pk or application.status != Application.Status.PUBLISHED:
+        raise ValidationError("Seule une application publiée par vous peut être mise en avant.")
+    if not offer.is_active or offer.price < 1:
+        raise ValidationError("Cette offre n'est pas disponible.")
+    if not singpay_service.is_configured:
+        raise PaymentUnavailable("Paiement Mobile n'est pas encore configuré. Aucun paiement n'a été effectué.")
+    pending = application.boost_orders.filter(offer=offer, status=BoostOrder.Status.PENDING).first()
+    if pending and checkout_url_is_safe(pending.checkout_url):
+        return pending
+    order = pending or BoostOrder.objects.create(
+        application=application, user=user, offer=offer, amount=offer.price,
+        reference=f"HUB-{uuid.uuid4().hex.upper()}",
+    )
+    path = reverse("hub:boost-return", kwargs={"public_id": order.public_id})
+    try:
+        ok, data = singpay_service.init_payment(amount=order.amount, order_id=order.reference, return_url=f"{settings.PUBLIC_BASE_URL}{path}")
+    except Exception:
+        ok, data = False, {}
+    url = data.get("payment_url", "") if isinstance(data, dict) else ""
+    if not ok or not checkout_url_is_safe(url):
+        BoostOrder.objects.filter(pk=order.pk).update(verification_message="Initialisation incertaine. Vérifier auprès de Paiement Mobile.")
+        order.refresh_from_db()
+        return order
+    provider_id = str(data.get("transaction_id") or "").strip() or None
+    try:
+        order.checkout_url = url
+        order.provider_transaction_id = provider_id
+        order.save(update_fields=["checkout_url", "provider_transaction_id"])
+    except IntegrityError:
+        BoostOrder.objects.filter(pk=order.pk).update(verification_message="Identifiant prestataire déjà utilisé.")
+    order.refresh_from_db()
+    return order
 
 def exact_amount(raw):
     if raw is None or isinstance(raw, bool): return None
@@ -135,3 +199,49 @@ def verify_payment(payment):
         payment.refresh_from_db()
         return "Paiement Mobile indique que ce paiement n'a pas abouti."
     return _message(payment, "Paiement encore en cours chez Paiement Mobile.")
+
+def verify_boost(order):
+    if order.status == BoostOrder.Status.SUCCESS:
+        return "Mise en avant déjà confirmée."
+    if not singpay_service.is_configured:
+        BoostOrder.objects.filter(pk=order.pk).update(verification_message="Service Paiement Mobile non configuré.")
+        return "Service Paiement Mobile non configuré ; aucune confirmation effectuée."
+    try:
+        ok, remote = singpay_service.find_payment_by_reference(order.reference)
+        if not ok and order.provider_transaction_id:
+            ok, remote = singpay_service.verify_payment(order.provider_transaction_id)
+    except Exception:
+        ok, remote = False, {}
+    if not ok or not isinstance(remote, dict) or normalize_reference(remote.get("order_id")) != order.reference:
+        BoostOrder.objects.filter(pk=order.pk).update(verification_message="Confirmation indisponible ou référence différente.")
+        return "Confirmation indisponible. Réessayez plus tard."
+    status = str(remote.get("status") or "").lower()
+    if status in SUCCESS_STATUSES:
+        if exact_amount(remote.get("amount")) != order.amount:
+            BoostOrder.objects.filter(pk=order.pk).update(verification_message="Montant différent : boost non validé.")
+            return "Montant différent : mise en avant non validée."
+        provider_id = str(remote.get("transaction_id") or order.provider_transaction_id or "").strip()
+        if not provider_id:
+            return "Identifiant Paiement Mobile manquant."
+        try:
+            with transaction.atomic():
+                locked = BoostOrder.objects.select_for_update().get(pk=order.pk)
+                if locked.status == BoostOrder.Status.SUCCESS:
+                    return "Mise en avant déjà confirmée."
+                locked.status = BoostOrder.Status.SUCCESS
+                locked.provider_transaction_id = provider_id
+                locked.verified_at = timezone.now()
+                locked.verification_message = "Boost confirmé auprès de Paiement Mobile."
+                locked.save(update_fields=["status", "provider_transaction_id", "verified_at", "verification_message"])
+                activate_boost(locked)
+        except IntegrityError:
+            return "Identifiant prestataire déjà utilisé."
+        order.refresh_from_db()
+        return "Votre application est mise en avant."
+    if status in FAILURE_STATUSES:
+        BoostOrder.objects.filter(pk=order.pk).exclude(status=BoostOrder.Status.SUCCESS).update(
+            status=BoostOrder.Status.CANCELLED if status in {"cancelled", "canceled"} else BoostOrder.Status.FAILED,
+            verification_message="Échec confirmé auprès de Paiement Mobile.",
+        )
+        return "Paiement Mobile indique que ce paiement n'a pas abouti."
+    return "Paiement encore en cours chez Paiement Mobile."

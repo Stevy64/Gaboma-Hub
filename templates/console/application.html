@@ -3,7 +3,7 @@
 {% block content %}
 <header class="page-head">
   <div class="app-hero">
-    {% if app.logo %}<img src="{{ app.logo.url }}" alt="">{% else %}<span class="app-mark">{{ app.initials }}</span>{% endif %}
+    {% include "hub/_icon.html" with app=app %}
     <div>
       <p class="kicker"><a href="{% url 'console:applications' %}">Applications</a></p>
       <h1>{{ app.name }}</h1>
@@ -16,17 +16,38 @@
   </div>
 </header>
 <section class="meters" aria-label="Situation du dossier">
-  <article><span>État</span><strong class="tag tag-{{ app.status }}">{{ app.get_status_display }}</strong></article>
-  <article><span>Paiement</span><strong>{{ app.pay_label }}</strong></article>
-  <article>
-    <span>Couverture</span>
-    <strong>
-      {% if app.is_admin_added %}Offerte
-      {% elif app.coverage_until %}{{ app.coverage_until|date:"d/m/Y" }}
-      {% else %}Aucune{% endif %}
-    </strong>
+  <article class="tone-{{ app.status_tone }}">
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name=app.status_icon %}</span>
+    <span>État</span><strong>{{ app.get_status_display }}</strong>
   </article>
-  <article><span>Tarif figé</span><strong>{{ app.fee_amount }} FCFA</strong></article>
+  <article class="tone-{{ app.pay_tone }}">
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name=app.pay_icon %}</span>
+    <span>Paiement</span><strong>{{ app.pay_label }}</strong>
+  </article>
+  <article class="tone-{{ app.cover_tone }}">
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name=app.cover_icon %}</span>
+    <span>Couverture</span><strong>{{ app.cover_label }}</strong>
+  </article>
+  <article>
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name="card" %}</span>
+    <span>Tarif figé</span><strong>{{ app.fee_amount }} FCFA</strong>
+  </article>
+</section>
+{% if metric_chart %}{% include "hub/_metric_chart.html" %}{% endif %}
+<section class="panel">
+  <h2>Suivi</h2>
+  <dl class="facts">
+    <div><dt>Créée le</dt><dd>{{ app.created_at|date:"d/m/Y à H:i" }}</dd></div>
+    <div><dt>Publiée le</dt><dd>{% if app.status == "published" and app.reviewed_at %}{{ app.reviewed_at|date:"d/m/Y à H:i" }}{% elif app.status == "published" %}{{ app.created_at|date:"d/m/Y à H:i" }}{% else %}Pas encore publiée{% endif %}</dd></div>
+    <div><dt>Mise à jour</dt><dd>{{ app.updated_at|date:"d/m/Y à H:i" }}</dd></div>
+    <div><dt>Consultations</dt><dd>{{ app.view_count }}</dd></div>
+    <div><dt>Ouvertures</dt><dd>{{ app.open_count }}</dd></div>
+    <div><dt>Favoris</dt><dd>{{ app.like_count }}</dd></div>
+    <div><dt>Avis</dt><dd>{{ app.review_total }}{% if rating_avg %} · {{ rating_avg|floatformat:1 }} / 5{% endif %}</dd></div>
+    <div><dt>Abonnement</dt><dd>{% if app.is_admin_added %}Offert{% elif app.coverage_until %}jusqu'au {{ app.coverage_until|date:"d/m/Y à H:i" }}{% else %}Aucun règlement{% endif %}</dd></div>
+    <div><dt>Tarif figé</dt><dd>{{ app.fee_amount }} FCFA / an</dd></div>
+    <div><dt>Dernier paiement</dt><dd>{% if latest_payment %}{{ latest_payment.amount }} FCFA · {{ latest_payment.verified_at|date:"d/m/Y à H:i" }}{% else %}Aucun paiement confirmé{% endif %}</dd></div>
+  </dl>
 </section>
 {% if blockers %}
 <section class="panel" aria-labelledby="gaps-title">
@@ -74,7 +95,7 @@
     <span class="field-label">Bannière</span>
     <label class="drop" {% if app.banner %}data-current="{{ app.banner.url }}"{% endif %}>{{ edit_form.banner }}</label>
     {{ edit_form.banner.errors }}
-    <label class="switch">{{ edit_form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Sélection Premium</span></label>
+    <label class="switch">{{ edit_form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Notre Sélection</span></label>
     {% if app.moderation_note %}<p class="lead">Note de modération : {{ app.moderation_note }}</p>{% endif %}
     <button class="act peach" type="submit"><span>Enregistrer la fiche</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
   </form>
@@ -126,7 +147,7 @@
   {% if app.is_admin_added %}
   <p class="lead">Cette fiche a été ajoutée par l'administration. Elle ne demande ni paiement ni renouvellement.</p>
   {% elif app.paid %}
-  <p class="lead">Couvert jusqu'au {{ app.coverage_until|date:"d/m/Y" }}. Un renouvellement ajoute 365 jours à cette date.</p>
+  <p class="lead">Période en cours jusqu'au {{ app.coverage_until|date:"d/m/Y" }}. Le renouvellement ajoute 365 jours à cette date, au tarif figé de {{ app.fee_amount }} FCFA.</p>
   {% else %}
   <p class="lead">Aucun règlement couvrant ce dossier. Confirmez la réception des {{ app.fee_amount }} FCFA pour autoriser la publication.</p>
   {% endif %}
@@ -150,14 +171,24 @@
   {% if payments %}
   <div class="table-wrap rows">
     <table>
-      <thead><tr><th>Référence</th><th>Montant</th><th>État</th><th>Valable jusqu'au</th><th></th></tr></thead>
+      <thead><tr><th>Référence</th><th>Montant</th><th>État</th><th>Créé le</th><th>Confirmé le</th><th>Valable jusqu'au</th><th></th></tr></thead>
       <tbody>
         {% for payment in payments %}
         <tr>
           <td data-label="Référence">{{ payment.reference }}{% if payment.manual_reference %}<small>{{ payment.manual_reference }}</small>{% endif %}</td>
           <td data-label="Montant">{{ payment.amount }} FCFA</td>
-          <td data-label="État"><span class="tag tag-{{ payment.status }}">{{ payment.get_status_display }}</span></td>
-          <td data-label="Valable jusqu'au">{% if payment.valid_until %}{{ payment.valid_until|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+          <td data-label="État">
+            {% if payment.status == "success" %}
+            <span class="tag tag-ok"><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>Confirmé</span>
+            {% elif payment.status == "pending" %}
+            <span class="tag tag-wait"><i aria-hidden="true">{% include "console/_icon.html" with name="clock" %}</i>En attente</span>
+            {% else %}
+            <span class="tag tag-bad"><i aria-hidden="true">{% include "console/_icon.html" with name="eye-off" %}</i>{{ payment.get_status_display }}</span>
+            {% endif %}
+          </td>
+          <td data-label="Créé le">{{ payment.created_at|date:"d/m/Y H:i" }}</td>
+          <td data-label="Confirmé le">{% if payment.verified_at %}{{ payment.verified_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+          <td data-label="Valable jusqu'au">{% if payment.valid_until %}{{ payment.valid_until|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
           <td class="actions" data-label="">
             {% if can_edit_pay and payment.status == "pending" %}
             <form method="post">{% csrf_token %}

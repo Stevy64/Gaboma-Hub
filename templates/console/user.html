@@ -12,11 +12,33 @@
   </div>
 </header>
 <section class="meters" aria-label="Situation du compte">
-  <article><span>État</span><strong>{% if account.is_active %}Actif{% else %}Suspendu{% endif %}</strong></article>
-  <article><span>Rôle</span><strong>{% if account.is_superuser %}Super-administrateur{% elif account.is_staff %}Équipe{% else %}Créateur{% endif %}</strong></article>
-  <article><span>Applications</span><strong>{{ account.app_count }}</strong></article>
-  <article><span>Inscription</span><strong>{{ account.date_joined|date:"d/m/Y" }}</strong></article>
+  <article class="{% if account.is_active %}tone-ok{% else %}tone-bad{% endif %}">
+    <span class="meter-ico" aria-hidden="true">{% if account.is_active %}{% include "console/_icon.html" with name="check" %}{% else %}{% include "console/_icon.html" with name="eye-off" %}{% endif %}</span>
+    <span>État</span><strong>{% if account.is_active %}Actif{% else %}Suspendu{% endif %}</strong>
+  </article>
+  <article>
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name="user" %}</span>
+    <span>Rôle</span><strong>{% if account.is_superuser %}Super-administrateur{% elif account.is_staff %}Équipe{% else %}Créateur{% endif %}</strong>
+  </article>
+  <article>
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name="grid" %}</span>
+    <span>Applications</span><strong>{{ account.app_count }}</strong>
+  </article>
+  <article>
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name="clock" %}</span>
+    <span>Inscription</span><strong>{{ account.date_joined|date:"d/m/Y H:i" }}</strong>
+  </article>
+  <article>
+    <span class="meter-ico" aria-hidden="true">{% include "console/_icon.html" with name="clock" %}</span>
+    <span>Dernière connexion</span><strong>{% if account.last_login %}{{ account.last_login|date:"d/m/Y H:i" }}{% else %}Jamais{% endif %}</strong>
+  </article>
 </section>
+{% if metric_chart %}
+<section class="panel metric-panel">
+  <div class="panel-head"><h2>Audience de {{ account.get_username }}</h2><span>Toutes ses applications</span></div>
+  {% include "hub/_metric_chart.html" %}
+</section>
+{% endif %}
 <section class="split">
   {% if can_edit_users %}
   <form class="stack panel" method="post">
@@ -81,16 +103,54 @@
   </aside>
 </section>
 <section class="panel">
-  <h2>Applications déposées</h2>
+  <div class="panel-head">
+    <h2>Connexions</h2>
+    <a href="{% url 'console:logins' %}?q={{ account.username|urlencode }}">Tout voir</a>
+  </div>
+  {% if logins %}
+  <div class="table-wrap rows">
+    <table>
+      <thead><tr><th>Quand</th><th>Heure</th><th>Adresse</th></tr></thead>
+      <tbody>
+        {% for event in logins %}
+        <tr>
+          <td data-label="Quand">{{ event.created_at|date:"d/m/Y" }}</td>
+          <td data-label="Heure">{{ event.created_at|date:"H:i" }}</td>
+          <td data-label="Adresse">{{ event.ip_address|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Aucune connexion enregistrée pour ce compte.</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <div class="panel-head">
+    <h2>Applications déposées</h2>
+    <span class="pill">{{ account.app_count }}</span>
+  </div>
   {% if apps %}
-  <ul class="plain">
-    {% for app in apps %}
-    <li>
-      <a href="{% url 'console:application' app.pk %}"><strong>{{ app.name }}</strong><small>{{ app.category }} · {{ app.get_status_display }}</small></a>
-      <span class="tag tag-{{ app.status }}">{{ app.get_status_display }}</span>
-    </li>
-    {% endfor %}
-  </ul>
+  <div class="table-wrap rows">
+    <table>
+      <thead><tr><th>Application</th><th>État</th><th>Consultations</th><th>Ouvertures</th><th>Favoris</th><th>Avis</th><th>Abonnement</th></tr></thead>
+      <tbody>
+        {% for app in apps %}
+        <tr>
+          <td data-label="Application"><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><strong>{{ app.name }}</strong><small>{{ app.category }}</small></span></a></td>
+          <td data-label="État"><span class="tag tag-{{ app.status_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.status_icon %}</i>{{ app.get_status_display }}</span></td>
+          <td data-label="Consultations"><span class="num num-view">{{ app.view_count }}</span></td>
+          <td data-label="Ouvertures"><span class="num num-open">{{ app.open_count }}</span></td>
+          <td data-label="Favoris"><span class="num num-fav">{{ app.like_count }}</span></td>
+          <td data-label="Avis"><span class="num num-review">{{ app.review_total }}</span></td>
+          <td data-label="Abonnement"><span class="tag tag-{{ app.cover_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.cover_icon %}</i>{{ app.cover_label }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="lead">Ouvrez une fiche pour renouveler l'abonnement, suspendre ou supprimer l'application.</p>
   {% else %}
   <p class="empty">Ce compte n'a déposé aucune application.</p>
   {% endif %}

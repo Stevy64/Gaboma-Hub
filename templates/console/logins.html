@@ -1,0 +1,35 @@
+{% extends "console/base.html" %}
+{% block title %}Connexions{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><p class="kicker">Comptes</p><h1>Connexions</h1></div>
+  <span class="pill">{{ total }}</span>
+</header>
+<form class="filters" method="get">
+  <label class="sr" for="q-login">Recherche</label>
+  <input id="q-login" type="search" name="q" value="{{ q }}" placeholder="Nom du compte">
+  <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
+  {% if q %}<a class="act violet compact" href="{% url 'console:logins' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
+</form>
+{% if page.object_list %}
+<div class="table-wrap rows">
+  <table>
+    <caption class="sr">Connexions des comptes</caption>
+    <thead><tr><th>Date</th><th>Heure</th><th>Compte</th><th>Adresse</th></tr></thead>
+    <tbody>
+      {% for event in page %}
+      <tr>
+        <td data-label="Date">{{ event.created_at|date:"d/m/Y" }}</td>
+        <td data-label="Heure">{{ event.created_at|date:"H:i" }}</td>
+        <td data-label="Compte"><a href="{% url 'console:user_action' event.user_id %}">{{ event.user }}</a></td>
+        <td data-label="Adresse">{{ event.ip_address|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "console/_pager.html" %}
+{% else %}
+<p class="empty">Aucune connexion enregistrée.</p>
+{% endif %}
+{% endblock %}
