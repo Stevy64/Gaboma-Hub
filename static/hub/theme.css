@@ -9661,11 +9661,13 @@ html body .spotlight-pay-back{
 }
 @media (max-width:760px){
   html body.account-studio .studio-app:has(.studio-spotlight){
-    grid-template-columns:minmax(0,1fr) auto;align-items:center;
+    grid-template-columns:minmax(0,1fr);position:relative;
   }
   html body.account-studio .studio-spotlight{
-    margin:0 8px 0 0;padding:3px 10px 3px 3px;font-size:12px;min-height:36px;gap:6px;
+    position:absolute;right:10px;bottom:10px;z-index:2;margin:0;
+    padding:3px 10px 3px 3px;font-size:12px;min-height:34px;gap:6px;
   }
+  html body.account-studio .studio-app:has(.studio-spotlight) .studio-stats{padding-right:112px}
   html body.account-studio .studio-spotlight-ico{width:28px;height:28px}
   html body.account-studio .studio-spotlight svg{width:14px;height:14px}
   html body .spotlight-hero{width:148px;height:156px}
