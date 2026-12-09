@@ -229,17 +229,18 @@ main > *:nth-child(3) { animation-delay: .1s; }
 }
 .kpi:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0, 0, 0, .06); }
 .kpi span, .kpi small { color: var(--quiet); font-size: 13px; }
-.kpi strong { font-size: 32px; letter-spacing: -.04em; }
+.kpi strong { font-size: 32px; letter-spacing: -.04em; color: var(--ink); }
 .kpi-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: #163056;
   color: #fff;
 }
-.kpi-mark svg { width: 16px; height: 16px; }
+.kpi .kpi-mark { color: #fff; }
+.kpi-mark svg { width: 18px; height: 18px; stroke: #fff; }
 .entity { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
 .entity-mark {
   width: 36px;
@@ -952,6 +953,7 @@ body.is-loading .skeleton {
   background: #eef2f8;
   color: #163056;
 }
+.meters .meter-ico { color: #163056; }
 .tone-ok .meter-ico { background: #e8f6ee; color: #157a42; }
 .tone-wait .meter-ico { background: #fff3e6; color: #c26512; }
 .tone-bad .meter-ico { background: #fdecec; color: #c0392b; }

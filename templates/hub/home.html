@@ -70,19 +70,19 @@
   {% for block in home_flow %}
   {% if block.kind == "catalogue" %}
   <div class="stay-for-you" data-stay-rail>
-    <div class="stay-rail-head"><h3>{{ block.title }}</h3><a class="stay-more" href="{% url 'hub:home' %}?section={{ block.slug }}#applications">Voir plus</a></div>
+    <div class="stay-rail-head"><h3>{{ block.title }}</h3><a class="stay-more" href="{% url 'hub:home' %}?section={{ block.slug }}#applications" aria-label="Voir plus">{% ui_icon 'chevron-right' %}</a></div>
     <div id="app-catalogue" class="app-grid layout-{{ layout }} is-pending" data-skeleton-rail data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>Aucune application trouvée.</h3><p>Essayez un autre nom ou une autre catégorie.</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
   </div>
   {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}
   {% else %}
   <section class="stay-carousel stay-rail-{{ block.layout|default:'square' }}" data-stay-rail aria-labelledby="rail-{{ block.slug }}">
-    <div class="stay-rail-head"><h3 id="rail-{{ block.slug }}">{{ block.title }}</h3><a class="stay-more" href="{{ block.more_url }}">Voir plus</a></div>
+    <div class="stay-rail-head"><h3 id="rail-{{ block.slug }}">{{ block.title }}</h3><a class="stay-more" href="{{ block.more_url }}" aria-label="Voir plus">{% ui_icon 'chevron-right' %}</a></div>
     <div class="stay-rail is-pending" data-skeleton-rail>{% for app in block.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}</div>
   </section>
   {% endif %}
   {% empty %}
   <div class="stay-for-you" data-stay-rail>
-    <div class="stay-rail-head"><h3>Applications pour vous</h3><a class="stay-more" href="{% url 'hub:home' %}?section=pour-vous#applications">Voir plus</a></div>
+    <div class="stay-rail-head"><h3>Applications pour vous</h3><a class="stay-more" href="{% url 'hub:home' %}?section=pour-vous#applications" aria-label="Voir plus">{% ui_icon 'chevron-right' %}</a></div>
     <div id="app-catalogue" class="app-grid layout-{{ layout }} is-pending" data-skeleton-rail data-layout="{{ layout }}">{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% empty %}<div class="empty-state full-grid"><h3>Aucune application trouvée.</h3><p>Essayez un autre nom ou une autre catégorie.</p><a class="text-button" href="{% url 'hub:home' %}">Voir toutes les applications →</a></div>{% endfor %}</div>
   </div>
   {% for section in promo_sections %}{% include 'hub/_promo_section.html' with section=section %}{% endfor %}

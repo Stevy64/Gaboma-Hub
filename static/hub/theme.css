@@ -3673,7 +3673,7 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   html body.home-dual-mode .stay-for-you,
   html body.home-dual-mode .stay-carousel,
   html body.home-dual-mode .promo-section{
-    max-width:none!important;margin:0 0 10px!important;padding:0!important;
+    max-width:none!important;margin:0 0 36px!important;padding:0!important;
   }
   html body.home-dual-mode .stay-for-you #app-catalogue.app-grid.layout-grid{
     padding-bottom:6px!important;
@@ -8437,8 +8437,12 @@ html body .journey-form .hub-select-option:hover{
 
 /* Cartes icône, façon store : plus petites, surtout au téléphone. */
 html body.home-dual-mode .stay-more{
-  flex:none;margin-left:12px;font-size:13px;font-weight:680;color:#235acb;text-decoration:none;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:none;width:34px;height:34px;margin-left:12px;padding:0;
+  border-radius:50%;background:#eef3fb;color:#163056;text-decoration:none;
 }
+html body.home-dual-mode .stay-more .ui-icon{width:18px;height:18px}
+html body.home-dual-mode .stay-more:hover{background:#163056;color:#fff}
 html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
 html body.home-dual-mode .stay-rail>.app-card.compact-card,
 html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
@@ -8479,6 +8483,26 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
   }
   html body.home-dual-mode .app-card.compact-card .compact-identity h3{font-size:12.5px!important}
   html body.home-dual-mode .app-card.compact-card .compact-category{font-size:11px!important}
+  /* Le catalogue ne réserve plus une grande tuile hors écran : sinon la rangée
+     s'étire puis saute quand on arrive dessus. */
+  html body.home-dual-mode #app-catalogue>.app-card,
+  html body.home-dual-mode .stay-rail>.app-card{
+    content-visibility:visible!important;
+    contain-intrinsic-size:none!important;
+    contain:none!important;
+    height:auto!important;
+    animation:none!important;
+  }
+  html body.home-dual-mode .app-grid .app-card.compact-card .compact-body,
+  html body.home-dual-mode .stay-rail .app-card.compact-card .compact-body{
+    flex:none!important;
+  }
+  html body.home-dual-mode #app-catalogue,
+  html body.home-dual-mode .stay-rail,
+  html body.home-dual-mode .promo-rail{
+    scroll-snap-type:x proximity!important;
+    overscroll-behavior-x:contain;
+  }
 }
 @media (max-width:760px){
   html body .header .header-quick-search{display:none!important}
