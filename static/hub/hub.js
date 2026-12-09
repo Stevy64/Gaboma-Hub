@@ -547,15 +547,22 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     track.className = 'app-preview-track';
     track.setAttribute('role', 'region');
     track.setAttribute('aria-label', `Images de ${name}`);
+    const settleImage = (host, img) => {
+      host.classList.add('is-pending');
+      const done = () => host.classList.remove('is-pending');
+      if (img.complete && img.naturalWidth) { done(); return; }
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    };
     if (photos.length) {
       photos.forEach((item, idx) => {
         const slide = document.createElement('div');
         slide.className = 'app-preview-slide is-photo';
         const img = document.createElement('img');
-        img.src = item.url;
         img.alt = item.caption || `${name}, image ${idx + 1}`;
-        img.loading = idx === 0 ? 'eager' : 'lazy';
         img.decoding = 'async';
+        settleImage(slide, img);
+        img.src = item.url;
         slide.append(img);
         track.append(slide);
       });
@@ -637,12 +644,16 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     copyCol.append(h, catLine, copy, meta);
     bodyPad.append(copyCol);
     if (characterSrc) {
+      const slot = document.createElement('span');
+      slot.className = 'app-preview-character-slot';
       const figure = document.createElement('img');
       figure.className = 'app-preview-character';
-      figure.src = characterSrc;
       figure.alt = '';
       figure.decoding = 'async';
-      bodyPad.append(figure);
+      settleImage(slot, figure);
+      figure.src = characterSrc;
+      slot.append(figure);
+      bodyPad.append(slot);
     }
 
     node.append(galleryWrap, bodyPad);
@@ -1042,18 +1053,22 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   arm();
 })();
 
-// Accueil mobile : le CTA hero descend doucement vers le catalogue.
+// « Explorer le catalogue » descend jusqu'aux premières cartes, sous la recherche.
 (() => {
-  const cta = document.querySelector('.hub-hero-wide .hero-actions a.primary-button');
-  const target = document.getElementById('recherche') || document.getElementById('applications');
+  const cta = document.querySelector('.hub-hero-wide .hero-actions a.hero-primary-cta');
+  const target = document.querySelector('.stay-for-you, #app-catalogue') || document.getElementById('applications');
   if (!cta || !target) return;
   cta.addEventListener('click', (event) => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     event.preventDefault();
+    event.stopImmediatePropagation();
     document.querySelector('#hub-loader')?.setAttribute('hidden', '');
     document.querySelector('#navigation-progress')?.setAttribute('hidden', '');
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    history.pushState(null, '', '#recherche');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const header = document.querySelector('.header');
+    const offset = (header ? header.getBoundingClientRect().height : 64) + 12;
+    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
+    window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
+    history.pushState(null, '', '#applications');
   });
 })();
 

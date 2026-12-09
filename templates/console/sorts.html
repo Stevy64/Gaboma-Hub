@@ -14,68 +14,10 @@
 </header>
 <div class="editor">
   <div>
-    {% if items %}
-    <ul class="cards">
-      {% for item in items %}
-      <li class="card">
-        {% if item.image %}<img src="{{ item.image.url }}" alt="">{% else %}<span class="ph">{{ item.label|slice:":2"|upper }}</span>{% endif %}
-        <div>
-          <strong>{{ item.label }}</strong>
-          <small>{{ item.get_key_display }}{% if item.hint %} · {{ item.hint }}{% endif %}</small>
-        </div>
-        <span class="tag {% if item.is_active %}tag-published{% else %}tag-archived{% endif %}">{% if item.is_active %}Visible{% else %}Masqué{% endif %}</span>
-        <div class="row">
-          {% if can_edit_sorts %}
-          <a class="act gold compact" href="?edit={{ item.pk }}"><span>Modifier</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
-          <form method="post">{% csrf_token %}
-            <input type="hidden" name="action" value="toggle">
-            <input type="hidden" name="item" value="{{ item.pk }}">
-            <button class="act violet compact" type="submit"><span>{% if item.is_active %}Masquer{% else %}Afficher{% endif %}</span><i aria-hidden="true">{% include "console/_icon.html" with name="eye" %}</i></button>
-          </form>
-          {% endif %}
-          {% if can_delete_sorts %}
-          <form method="post" data-danger="Supprimer le tri {{ item.label }} ?">{% csrf_token %}
-            <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="item" value="{{ item.pk }}">
-            <button class="act teal compact" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
-          </form>
-          {% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="empty">Aucun tri. La recherche proposera à nouveau les nouveautés.</p>
-    {% endif %}
+    {% include "console/_sort_list.html" %}
   </div>
   {% if can_edit_sorts %}
-  <form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data">
-    <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
-    {% csrf_token %}
-    <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">
-    {% if editing %}<input type="hidden" name="item" value="{{ editing.pk }}">{% endif %}
-    <h2>{% if editing %}Modifier {{ editing.label }}{% else %}Nouveau tri{% endif %}</h2>
-    {% include "console/_errors.html" %}
-    <label for="{{ form.label.id_for_label }}">Libellé</label>{{ form.label }}{{ form.label.errors }}
-    <label for="{{ form.key.id_for_label }}">Mode</label>{{ form.key }}{{ form.key.errors }}
-    <label for="{{ form.hint.id_for_label }}">Précision</label>{{ form.hint }}
-    <div class="pair">
-      <div>
-        <label for="{{ form.icon.id_for_label }}">Icône</label>{{ form.icon }}
-      </div>
-      <div>
-        <label for="{{ form.order.id_for_label }}">Ordre</label>{{ form.order }}
-      </div>
-    </div>
-    <span class="field-label">Image</span>
-    <label class="drop" {% if editing and editing.image %}data-current="{{ editing.image.url }}"{% endif %}>{{ form.image }}</label>
-    {{ form.image.errors }}
-    <label class="switch">{{ form.is_active }}<span class="knob" aria-hidden="true"></span><span>Proposé dans la recherche</span></label>
-    <div class="row">
-      <button class="act peach" type="submit"><span>{% if editing %}Enregistrer{% else %}Ajouter{% endif %}</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
-      {% if editing %}<a class="act violet" href="{% url 'console:sorts' %}"><span>Annuler</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
-    </div>
-  </form>
+  {% include "console/_sort_form.html" %}
   {% endif %}
 </div>
 {% endblock %}

@@ -27,7 +27,7 @@
 {% if can_edit_apps %}
 <section class="panel">
   <h2>Nouvelle section personnalisée</h2>
-  <form class="stack" method="post">{% csrf_token %}
+  <form class="stack" method="post" action="{% url 'console:sections' %}" hx-post="{% url 'console:sections' %}" hx-target="#section-stack" hx-swap="beforeend" data-reset-on-success="1">{% csrf_token %}
     <input type="hidden" name="action" value="create">
     <label for="section-title">Titre</label>
     <input class="control" id="section-title" name="title" maxlength="80" required placeholder="Ex. Coups de cœur">
@@ -41,74 +41,7 @@
 {% endif %}
 {% if can_edit_apps %}<form id="section-order-form" hidden>{% csrf_token %}</form>{% endif %}
 <p class="order-status" data-order-status hidden>Ordre enregistré.</p>
-<div class="section-stack" data-section-sort>
-{% for section in sections %}
-<section class="panel section-card" data-section-id="{{ section.pk }}">
-  <div class="panel-head">
-    {% if can_edit_apps %}
-    <div class="section-move">
-      <button type="button" class="drag-handle" data-drag-handle aria-label="Glisser {{ section.title }}">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="7" r="1.4"/><circle cx="15" cy="7" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="17" r="1.4"/><circle cx="15" cy="17" r="1.4"/></svg>
-      </button>
-      <button type="button" class="drag-step" data-move="up" aria-label="Monter {{ section.title }}">{% include "console/_icon.html" with name="back" %}</button>
-      <button type="button" class="drag-step" data-move="down" aria-label="Descendre {{ section.title }}">{% include "console/_icon.html" with name="back" %}</button>
-    </div>
-    {% endif %}
-    <div class="section-id">
-      <span class="section-index" aria-hidden="true"></span>
-      <h2>{{ section.title }}</h2>
-    </div>
-    {% if section.kind == "ranked" %}<span class="tag tag-ok"><i aria-hidden="true">{% include "console/_icon.html" with name="sparkles" %}</i>Automatique</span>{% else %}<span class="tag tag-wait"><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i>Choisie</span>{% endif %}
-  </div>
-  {% if section.kind == "ranked" %}
-  <p class="lead">{% if section.rank_key == "for_you" %}Applications pour vous se classe selon l'activité des 14 derniers jours, les favoris et les ouvertures.{% elif section.rank_key == "popular" %}Les plus populaires suivent les ouvertures, les favoris et les consultations.{% else %}Les nouveautés suivent la date de publication.{% endif %}</p>
-  {% else %}
-  {% if section.live_entries or section.legacy %}
-  <div class="table-wrap rows">
-    <table>
-      <thead><tr><th>Application</th><th>Jusqu'au</th><th></th></tr></thead>
-      <tbody>
-        {% for entry in section.live_entries %}
-        <tr>
-          <td><a class="entity" href="{% url 'console:application' entry.application_id %}">{% include "hub/_icon.html" with app=entry.application %}<span><strong>{{ entry.application.name }}</strong></span></a></td>
-          <td>{% if entry.ends_at %}{{ entry.ends_at|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</td>
-          <td>{% if can_edit_apps %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="entry" value="{{ entry.pk }}"><button class="act violet compact" type="submit"><span>Retirer</span></button></form>{% endif %}</td>
-        </tr>
-        {% endfor %}
-        {% for app in section.legacy %}
-        <tr>
-          <td><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><strong>{{ app.name }}</strong></span></a></td>
-          <td>Depuis la fiche</td>
-          <td>{% if can_edit_apps %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="drop-premium"><input type="hidden" name="application" value="{{ app.pk }}"><button class="act violet compact" type="submit"><span>Retirer</span></button></form>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p class="empty">Aucune application dans cette section.</p>
-  {% endif %}
-  {% if can_edit_apps %}
-  <form class="filters" method="post">{% csrf_token %}
-    <input type="hidden" name="action" value="add">
-    <input type="hidden" name="section" value="{{ section.pk }}">
-    <label class="sr" for="add-{{ section.pk }}">Application</label>
-    <select class="control" id="add-{{ section.pk }}" name="application" required>
-      <option value="">Ajouter une application publiée</option>
-      {% for app in published %}<option value="{{ app.pk }}" {% if app.logo %}data-logo="{{ app.logo.url }}"{% endif %} data-initials="{{ app.initials }}" data-color="{{ app.color }}">{{ app.name }}</option>{% endfor %}
-    </select>
-    <button class="act peach" type="submit"><span>Ajouter</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></button>
-  </form>
-  {% if not section.is_builtin %}
-  <form method="post">{% csrf_token %}
-    <input type="hidden" name="action" value="delete">
-    <input type="hidden" name="section" value="{{ section.pk }}">
-    <button class="act teal" type="submit" data-danger="Supprimer la section {{ section.title }} ?"><span>Supprimer la section</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
-  </form>
-  {% endif %}
-  {% endif %}
-  {% endif %}
-</section>
-{% endfor %}
+<div class="section-stack" id="section-stack" data-section-sort>
+{% for section in sections %}{% include "console/_section_card.html" %}{% endfor %}
 </div>
 {% endblock %}

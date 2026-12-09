@@ -4,6 +4,7 @@ app_name = "hub"
 urlpatterns = [
     path("", views.home, name="home"),
     path("repertoire/", views.catalogue, name="catalogue"),
+    path("sections/<slug:slug>/suite/", views.section_more, name="section-more"),
     path("applications/<slug:slug>/", views.detail, name="detail"),
     path("applications/<slug:slug>/ouvrir/", views.open_application, name="open-app"),
     path("applications/<slug:slug>/avis/", views.save_review, name="review"),

@@ -1,0 +1,27 @@
+<div id="entries-{{ section.pk }}" class="section-entries">
+{% if section.live_entries or section.legacy %}
+<div class="table-wrap rows">
+  <table>
+    <thead><tr><th>Application</th><th>Jusqu'au</th><th></th></tr></thead>
+    <tbody>
+      {% for entry in section.live_entries %}
+      <tr>
+        <td><a class="entity" href="{% url 'console:application' entry.application_id %}">{% include "hub/_icon.html" with app=entry.application %}<span><span class="item-name">{{ entry.application.name }}</span></span></a></td>
+        <td>{% if entry.ends_at %}{{ entry.ends_at|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</td>
+        <td>{% if can_edit_apps %}<form method="post" action="{% url 'console:sections' %}" hx-post="{% url 'console:sections' %}" hx-target="#entries-{{ section.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="entry" value="{{ entry.pk }}"><button class="act violet compact" type="submit"><span>Retirer</span></button></form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% for app in section.legacy %}
+      <tr>
+        <td><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><span class="item-name">{{ app.name }}</span></span></a></td>
+        <td>Depuis la fiche</td>
+        <td>{% if can_edit_apps %}<form method="post" action="{% url 'console:sections' %}" hx-post="{% url 'console:sections' %}" hx-target="#entries-{{ section.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="action" value="drop-premium"><input type="hidden" name="application" value="{{ app.pk }}"><button class="act violet compact" type="submit"><span>Retirer</span></button></form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">Aucune application dans cette section.</p>
+{% endif %}
+</div>

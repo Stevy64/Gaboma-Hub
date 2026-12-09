@@ -1,0 +1,35 @@
+<div id="sort-list" class="list-slot">
+{% if items %}
+<ul class="cards">
+  {% for item in items %}
+  <li class="card">
+    {% if item.image %}<img src="{{ item.image.url }}" alt="">{% else %}<span class="ph">{{ item.label|slice:":2"|upper }}</span>{% endif %}
+    <div>
+      <span class="item-name">{{ item.label }}</span>
+      <small>{{ item.get_key_display }}{% if item.hint %} · {{ item.hint }}{% endif %}</small>
+    </div>
+    <span class="tag {% if item.is_active %}tag-published{% else %}tag-archived{% endif %}">{% if item.is_active %}Visible{% else %}Masqué{% endif %}</span>
+    <div class="row">
+      {% if can_edit_sorts %}
+      <a class="act gold compact" href="?edit={{ item.pk }}"><span>Modifier</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
+      <form method="post" action="{% url 'console:sorts' %}" hx-post="{% url 'console:sorts' %}" hx-target="#sort-list" hx-swap="outerHTML">{% csrf_token %}
+        <input type="hidden" name="action" value="toggle">
+        <input type="hidden" name="item" value="{{ item.pk }}">
+        <button class="act violet compact" type="submit"><span>{% if item.is_active %}Masquer{% else %}Afficher{% endif %}</span><i aria-hidden="true">{% include "console/_icon.html" with name="eye" %}</i></button>
+      </form>
+      {% endif %}
+      {% if can_delete_sorts %}
+      <form method="post" action="{% url 'console:sorts' %}" hx-post="{% url 'console:sorts' %}" hx-target="#sort-list" hx-swap="outerHTML" data-danger="Supprimer le tri {{ item.label }} ?">{% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="item" value="{{ item.pk }}">
+        <button class="act teal compact" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Aucun tri. La recherche proposera à nouveau les nouveautés.</p>
+{% endif %}
+</div>

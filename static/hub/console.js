@@ -20,6 +20,7 @@
     if (!dialog) return;
     dialog.hidden = true;
     pending = null;
+    issueHtmx = null;
   };
   const openDialog = (form, text) => {
     pending = form;
@@ -40,9 +41,39 @@
   window.addEventListener("pageshow", settle);
   window.addEventListener("popstate", settle);
 
+  let issueHtmx = null;
+  document.body.addEventListener("htmx:confirm", (event) => {
+    const elt = event.detail.elt;
+    const form = elt instanceof HTMLFormElement ? elt : elt.closest("form");
+    if (!form) return;
+    const submitter = event.detail.triggeringEvent && event.detail.triggeringEvent.submitter;
+    const text = (submitter && submitter.dataset.danger) || form.dataset.danger;
+    if (!text) return;
+    event.preventDefault();
+    issueHtmx = event.detail.issueRequest;
+    openDialog(form, text);
+  });
+  document.body.addEventListener("htmx:afterRequest", (event) => {
+    settle();
+    const form = event.detail.elt;
+    if (event.detail.successful && form instanceof HTMLFormElement && form.dataset.resetOnSuccess === "1" && form.querySelector("[name=action]")?.value !== "update") {
+      form.reset();
+    }
+  });
+  document.body.addEventListener("hubSheetClose", () => body.classList.remove("sheet-open"));
+  document.body.addEventListener("hubToast", (event) => {
+    const status = document.querySelector("[data-hub-toast]");
+    if (!status) return;
+    const detail = event.detail || {};
+    status.hidden = false;
+    status.textContent = detail.text || "";
+    status.classList.toggle("is-error", detail.ok === false);
+  });
+
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
+    if (form.hasAttribute("hx-post") || form.hasAttribute("hx-delete") || form.hasAttribute("hx-put") || form.hasAttribute("hx-patch")) return;
     const submitter = event.submitter;
     const text = (submitter && submitter.dataset.danger) || form.dataset.danger;
     if (text && form.dataset.confirmed !== "1") {
@@ -54,6 +85,13 @@
   });
 
   go?.addEventListener("click", () => {
+    if (issueHtmx) {
+      const send = issueHtmx;
+      issueHtmx = null;
+      closeDialog();
+      send();
+      return;
+    }
     if (!pending) return;
     const form = pending;
     form.dataset.confirmed = "1";
@@ -75,7 +113,7 @@
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
     if (!link || link.target || link.origin !== location.origin || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (link.hasAttribute("download") || link.getAttribute("href").startsWith("#")) return;
+    if (link.hasAttribute("download") || link.hasAttribute("hx-get") || link.hasAttribute("hx-post") || link.getAttribute("href").startsWith("#")) return;
     body.classList.add("is-leaving");
     armLoading();
   });
@@ -268,7 +306,9 @@
     });
   };
 
-  document.querySelectorAll("select").forEach(enhanceSelect);
+  const armSelects = (root) => (root || document).querySelectorAll("select").forEach(enhanceSelect);
+  armSelects(document);
+  document.body.addEventListener("htmx:afterSettle", (event) => armSelects(event.detail && event.detail.target ? event.detail.target : document));
   document.querySelectorAll(".drop").forEach((drop) => {
     const input = drop.querySelector('input[type="file"]');
     if (input) dressDrop(drop, input);
@@ -310,8 +350,8 @@
       body.classList.add("sheet-open");
     });
   });
-  document.querySelectorAll("[data-close-sheet]").forEach((button) => {
-    button.addEventListener("click", () => body.classList.remove("sheet-open"));
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-sheet]")) body.classList.remove("sheet-open");
   });
 
   document.querySelectorAll(".dock-add").forEach((link) => body.appendChild(link));
@@ -381,42 +421,41 @@
           note("L'ordre n'a pas pu être enregistré.", false);
         });
     };
-    stack.querySelectorAll("[data-move]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const item = button.closest("[data-section-id]");
-        if (!item) return;
-        const sibling = button.dataset.move === "up" ? item.previousElementSibling : item.nextElementSibling;
-        if (!sibling || !sibling.dataset.sectionId) return;
-        if (button.dataset.move === "up") stack.insertBefore(item, sibling);
-        else stack.insertBefore(sibling, item);
-        save();
-      });
+    stack.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-move]");
+      if (!button || !stack.contains(button)) return;
+      const item = button.closest("[data-section-id]");
+      if (!item) return;
+      const sibling = button.dataset.move === "up" ? item.previousElementSibling : item.nextElementSibling;
+      if (!sibling || !sibling.dataset.sectionId) return;
+      if (button.dataset.move === "up") stack.insertBefore(item, sibling);
+      else stack.insertBefore(sibling, item);
+      save();
     });
-    stack.querySelectorAll("[data-drag-handle]").forEach((handle) => {
-      handle.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
-        const item = handle.closest("[data-section-id]");
-        if (!item) return;
-        event.preventDefault();
-        item.classList.add("is-dragging");
-        const move = (ev) => {
-          const under = document.elementFromPoint(ev.clientX, ev.clientY);
-          const target = under && under.closest("[data-section-id]");
-          if (!target || target === item || !stack.contains(target)) return;
-          const mid = target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
-          stack.insertBefore(item, ev.clientY > mid ? target.nextSibling : target);
-        };
-        const up = () => {
-          item.classList.remove("is-dragging");
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", up);
-          window.removeEventListener("pointercancel", up);
-          save();
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-        window.addEventListener("pointercancel", up);
-      });
+    stack.addEventListener("pointerdown", (event) => {
+      const handle = event.target.closest("[data-drag-handle]");
+      if (!handle || event.button !== 0 || !stack.contains(handle)) return;
+      const item = handle.closest("[data-section-id]");
+      if (!item) return;
+      event.preventDefault();
+      item.classList.add("is-dragging");
+      const move = (ev) => {
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        const target = under && under.closest("[data-section-id]");
+        if (!target || target === item || !stack.contains(target)) return;
+        const mid = target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
+        stack.insertBefore(item, ev.clientY > mid ? target.nextSibling : target);
+      };
+      const up = () => {
+        item.classList.remove("is-dragging");
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        save();
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
     });
   }
 })();

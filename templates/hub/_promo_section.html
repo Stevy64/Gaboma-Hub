@@ -5,7 +5,7 @@
     {% for ad in section.ads %}
     <article class="promo-card promo-{{ section.layout }}{% if ad.target_url %} is-linked{% endif %}">
       {% if ad.target_url %}<a class="promo-hit" href="{{ ad.target_url }}" target="_blank" rel="sponsored noopener noreferrer">{% endif %}
-        <span class="promo-media">
+        <span class="promo-media{% if ad.image or ad.video %} is-pending{% endif %}">
           {% if ad.video %}
           <video {% if ad.image %}poster="{{ ad.image.url }}"{% endif %} src="{{ ad.video.url }}" muted loop playsinline autoplay preload="metadata"></video>
           {% elif ad.image %}

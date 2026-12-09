@@ -1,0 +1,2 @@
+{% load hub_tags %}{% for app in applications %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}
+{% if has_more %}<span class="rail-sentinel" hx-get="{% url 'hub:section-more' section_slug %}?offset={{ next_offset }}" hx-trigger="intersect once" hx-swap="outerHTML" aria-hidden="true"></span>{% endif %}

@@ -1,0 +1,39 @@
+<form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1">
+  <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
+  <input type="hidden" name="next" value="{{ next_query|default:request.GET.urlencode }}">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">
+  {% if editing %}<input type="hidden" name="ad" value="{{ editing.pk }}">{% endif %}
+  <h2>{% if editing %}Modifier {{ editing.title }}{% else %}Nouvelle publicité{% endif %}</h2>
+  <p class="lead">Une image ou une vidéo est obligatoire. Sans nouveau fichier, le visuel déjà en place est conservé.</p>
+  {% include "console/_errors.html" %}
+  <label for="{{ form.title.id_for_label }}">Titre</label>{{ form.title }}{{ form.title.errors }}
+  <label for="{{ form.sponsor.id_for_label }}">Annonceur</label>{{ form.sponsor }}{{ form.sponsor.errors }}
+  <label for="{{ form.section_title.id_for_label }}">Titre de section</label>{{ form.section_title }}{{ form.section_title.errors }}
+  <div class="pair">
+    <div>
+      <label for="{{ form.placement.id_for_label }}">Emplacement</label>{{ form.placement }}{{ form.placement.errors }}
+    </div>
+    <div>
+      <label for="{{ form.order.id_for_label }}">Ordre</label>{{ form.order }}{{ form.order.errors }}
+    </div>
+  </div>
+  <label for="{{ form.target_url.id_for_label }}">Lien</label>{{ form.target_url }}{{ form.target_url.errors }}
+  <span class="field-label">Visuel</span>
+  <label class="drop" {% if editing and editing.image %}data-current="{{ editing.image.url }}"{% endif %}>{{ form.image }}</label>
+  {{ form.image.errors }}
+  <span class="field-label">Vidéo</span>
+  <label class="drop" data-kind="video">{{ form.video }}</label>
+  {{ form.video.errors }}
+  {% if editing and editing.video %}<p class="lead">Une vidéo est déjà en place. Elle est conservée si vous n'en déposez pas une nouvelle.</p>{% endif %}
+  <label class="switch">{{ form.is_active }}<span class="knob" aria-hidden="true"></span><span>Activée</span></label>
+  <div class="row">
+    <button class="act peach" type="submit">
+      <span>{% if editing %}Enregistrer{% else %}Ajouter{% endif %}</span>
+      <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
+    </button>
+    {% if editing %}
+    <a class="act violet" href="{% url 'console:ads' %}"><span>Annuler</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>
+    {% endif %}
+  </div>
+</form>

@@ -588,7 +588,17 @@ td small, .plain small, .card small { display: block; color: var(--quiet); }
 .section-stack { display: grid; gap: 12px; }
 .section-card .panel-head { align-items: center; }
 .section-id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
-.section-id h2 { margin: 0; }
+.section-id h2 { margin: 0; font-weight: 400; letter-spacing: -.02em; }
+.item-name { display: block; font-weight: 400; letter-spacing: -.01em; }
+.order-status.is-error { color: #9b3b3b; }
+form.htmx-request { opacity: .62; }
+.htmx-settling .card,
+.htmx-settling tr { animation: list-in .28s ease; }
+@keyframes list-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .htmx-settling .card,
+  .htmx-settling tr { animation: none; }
+}
 .section-stack { counter-reset: section; }
 .section-card { counter-increment: section; }
 .section-index {
@@ -1064,11 +1074,13 @@ body.is-loading .skeleton {
   .section-card .rows td:nth-child(3) form { margin: 0; }
   .section-card .entity { min-width: 0; }
   .section-card .entity span { min-width: 0; }
-  .section-card .entity strong {
+  .section-card .entity strong,
+  .section-card .entity .item-name {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-weight: 400;
   }
   .section-card .act.compact { min-height: 34px; padding: 0 12px; white-space: nowrap; }
   .filters { min-width: 0; max-width: 100%; }

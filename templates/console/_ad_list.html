@@ -1,0 +1,41 @@
+<div id="ad-list" class="list-slot">
+{% if page.object_list %}
+<ul class="cards">
+  {% for ad in page %}
+  <li class="card">
+    {% if ad.image %}<img src="{{ ad.image.url }}" alt="">{% else %}<span class="ph">Sans visuel</span>{% endif %}
+    <div>
+      <span class="item-name">{{ ad.title }}</span>
+      <small>{{ ad.get_placement_display }}{% if ad.sponsor %} · {{ ad.sponsor }}{% endif %}</small>
+    </div>
+    <span class="tag {% if ad.is_active %}tag-published{% else %}tag-archived{% endif %}">{% if ad.is_active %}En diffusion{% else %}Masquée{% endif %}</span>
+    <div class="row">
+      {% if can_edit_ads %}
+      <a class="act gold compact" href="?edit={{ ad.pk }}{% if filters %}&{{ filters }}{% endif %}{% if page.number > 1 %}&page={{ page.number }}{% endif %}"><span>Modifier</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
+      <form method="post" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_query }}">
+        <input type="hidden" name="action" value="toggle">
+        <input type="hidden" name="ad" value="{{ ad.pk }}">
+        <button class="act violet compact" type="submit">
+          <span>{% if ad.is_active %}Masquer{% else %}Activer{% endif %}</span>
+          <i aria-hidden="true">{% include "console/_icon.html" with name="eye" %}</i>
+        </button>
+      </form>
+      {% endif %}
+      {% if can_delete_ads %}
+      <form method="post" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" data-danger="Supprimer la publicité {{ ad.title }} ?">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_query }}">
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="ad" value="{{ ad.pk }}">
+        <button class="act teal compact" type="submit"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% include "console/_pager.html" with hx_list="ad-list" %}
+{% else %}
+<p class="empty">Aucune publicité pour cette recherche.</p>
+{% endif %}
+</div>

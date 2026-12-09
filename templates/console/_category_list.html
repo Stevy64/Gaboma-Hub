@@ -1,0 +1,35 @@
+<div id="category-list" class="list-slot">
+{% if categories %}
+<ul class="cards">
+  {% for category in categories %}
+  <li class="card">
+    {% if category.image %}<img src="{{ category.image.url }}" alt="">{% else %}<span class="ph">{{ category.name|slice:":2"|upper }}</span>{% endif %}
+    <div>
+      <span class="item-name">{{ category.name }}</span>
+      <small>{{ category.slug }} · {{ category.app_count }} application{{ category.app_count|pluralize }} · ordre {{ category.order }}</small>
+    </div>
+    <div class="row">
+      {% if can_change_categories %}
+      <a class="act gold compact" href="?edit={{ category.pk }}">
+        <span>Modifier</span>
+        <i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i>
+      </a>
+      {% endif %}
+      {% if can_delete_categories %}
+      <form method="post" action="{% url 'console:categories' %}" hx-post="{% url 'console:categories' %}" hx-target="#category-list" hx-swap="outerHTML" data-danger="Supprimer la catégorie {{ category.name }} ?">{% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="category" value="{{ category.pk }}">
+        <button class="act teal compact" type="submit">
+          <span>Supprimer</span>
+          <i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Aucune catégorie. Ajoutez la première pour classer les applications.</p>
+{% endif %}
+</div>

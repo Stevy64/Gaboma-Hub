@@ -8,7 +8,9 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.http import JsonResponse, QueryDict
+import json
+
+from django.http import HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from urllib.parse import urlencode
@@ -113,10 +115,57 @@ def _run(request, callback, ok: str):
         callback()
     except PermissionDenied:
         messages.error(request, "Vous n'avez pas le droit d'effectuer cette action.")
+        return False
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages) if hasattr(exc, "messages") else str(exc))
+        return False
+    messages.success(request, ok)
+    return True
+
+
+def _hx(request):
+    return request.headers.get("HX-Request") == "true"
+
+
+def _hx_trigger(response, request, *, close_sheet=False):
+    notes = [{"text": str(message), "ok": "error" not in message.tags} for message in messages.get_messages(request)]
+    payload = {}
+    if notes:
+        payload["hubToast"] = notes[-1]
+    if close_sheet:
+        payload["hubSheetClose"] = True
+    if payload:
+        response["HX-Trigger"] = json.dumps(payload)
+    return response
+
+
+def _hx_toast(request, status=204):
+    return _hx_trigger(HttpResponse(status=status), request)
+
+
+def _hx_partial(request, template, section, extra, *, close_sheet=False, status=200):
+    return _hx_trigger(render_console(request, template, section, extra, status=status), request, close_sheet=close_sheet)
+
+
+def _hx_redirect(url):
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = url
+    return response
+
+
+def _decorate_section(section):
+    entries = list(section.entries.select_related("application").filter(live_filter()).order_by("order", "pk"))
+    section.live_entries = entries
+    if section.slug == "notre-selection":
+        placed = {entry.application_id for entry in entries}
+        section.legacy = list(
+            Application.objects.filter(is_premium=True, status=Application.Status.PUBLISHED)
+            .exclude(pk__in=placed)
+            .order_by("name")
+        )
     else:
-        messages.success(request, ok)
+        section.legacy = []
+    return section
 
 
 @staff_console
@@ -552,7 +601,11 @@ def categories(request):
         action = request.POST.get("action")
         if action == "delete":
             category = get_object_or_404(Category, pk=request.POST.get("category"))
-            _run(request, lambda: delete_category(request.user, category), "Catégorie supprimée.")
+            ok = _run(request, lambda: delete_category(request.user, category), "Catégorie supprimée.")
+            if _hx(request):
+                if not ok:
+                    return _hx_toast(request)
+                return _hx_partial(request, "console/_category_list.html", "categories", {"categories": _catalogue()})
             return redirect("console:categories")
         form = CategoryForm(request.POST, request.FILES)
         if action == "update":
@@ -563,10 +616,19 @@ def categories(request):
             image = form.cleaned_data.get("image")
             if action == "update":
                 _run(request, lambda: update_category(request.user, editing, name, order, image), "Catégorie mise à jour.")
+                if _hx(request):
+                    return _hx_redirect(reverse("console:categories"))
             else:
                 _run(request, lambda: add_category(request.user, name, order, image), "Catégorie ajoutée.")
+                if _hx(request):
+                    return _hx_partial(request, "console/_category_list.html", "categories", {"categories": _catalogue()}, close_sheet=True)
             return redirect("console:categories")
         messages.error(request, "Indiquez un nom de catégorie.")
+        if _hx(request):
+            response = _hx_partial(request, "console/_category_form.html", "categories", {"form": form, "editing": editing}, status=422)
+            response["HX-Retarget"] = "#nouvelle"
+            response["HX-Reswap"] = "outerHTML"
+            return response
     else:
         edit_id = request.GET.get("edit")
         if edit_id and str(edit_id).isdigit():
@@ -592,17 +654,30 @@ def filters_view(request):
         if action in {"delete", "toggle"}:
             item = get_object_or_404(CatalogueFilter, pk=request.POST.get("item"))
             if action == "delete":
-                _run(request, lambda: delete_filter(request.user, item), "Filtre supprimé.")
+                ok = _run(request, lambda: delete_filter(request.user, item), "Filtre supprimé.")
             else:
-                _run(request, lambda: set_filter_active(request.user, item, not item.is_active), "Affichage du filtre mis à jour.")
+                ok = _run(request, lambda: set_filter_active(request.user, item, not item.is_active), "Affichage du filtre mis à jour.")
+            if _hx(request):
+                if not ok:
+                    return _hx_toast(request)
+                return _hx_partial(request, "console/_filter_list.html", "filtres", {"items": CatalogueFilter.objects.select_related("category").order_by("order", "label")})
             return redirect("console:filters")
         instance = get_object_or_404(CatalogueFilter, pk=request.POST.get("item")) if action == "update" else None
         form = FilterForm(request.POST, request.FILES, instance=instance)
         if form.is_valid():
             _run(request, lambda: save_filter(request.user, form), "Filtre enregistré.")
+            if _hx(request):
+                if action == "update":
+                    return _hx_redirect(reverse("console:filters"))
+                return _hx_partial(request, "console/_filter_list.html", "filtres", {"items": CatalogueFilter.objects.select_related("category").order_by("order", "label")}, close_sheet=True)
             return redirect("console:filters")
         editing = instance
         messages.error(request, "Le filtre n'a pas été enregistré. Vérifiez les champs.")
+        if _hx(request):
+            response = _hx_partial(request, "console/_filter_form.html", "filtres", {"form": form, "editing": editing}, status=422)
+            response["HX-Retarget"] = "#nouvelle"
+            response["HX-Reswap"] = "outerHTML"
+            return response
     else:
         edit_id = request.GET.get("edit")
         if edit_id and str(edit_id).isdigit():
@@ -628,17 +703,30 @@ def sorts_view(request):
         if action in {"delete", "toggle"}:
             item = get_object_or_404(CatalogueSort, pk=request.POST.get("item"))
             if action == "delete":
-                _run(request, lambda: delete_sort(request.user, item), "Tri supprimé.")
+                ok = _run(request, lambda: delete_sort(request.user, item), "Tri supprimé.")
             else:
-                _run(request, lambda: set_sort_active(request.user, item, not item.is_active), "Affichage du tri mis à jour.")
+                ok = _run(request, lambda: set_sort_active(request.user, item, not item.is_active), "Affichage du tri mis à jour.")
+            if _hx(request):
+                if not ok:
+                    return _hx_toast(request)
+                return _hx_partial(request, "console/_sort_list.html", "tris", {"items": CatalogueSort.objects.order_by("order", "label")})
             return redirect("console:sorts")
         instance = get_object_or_404(CatalogueSort, pk=request.POST.get("item")) if action == "update" else None
         form = SortForm(request.POST, request.FILES, instance=instance)
         if form.is_valid():
             _run(request, lambda: save_sort(request.user, form), "Tri enregistré.")
+            if _hx(request):
+                if action == "update":
+                    return _hx_redirect(reverse("console:sorts"))
+                return _hx_partial(request, "console/_sort_list.html", "tris", {"items": CatalogueSort.objects.order_by("order", "label")}, close_sheet=True)
             return redirect("console:sorts")
         editing = instance
         messages.error(request, "Le tri n'a pas été enregistré. Vérifiez les champs.")
+        if _hx(request):
+            response = _hx_partial(request, "console/_sort_form.html", "tris", {"form": form, "editing": editing}, status=422)
+            response["HX-Retarget"] = "#nouvelle"
+            response["HX-Reswap"] = "outerHTML"
+            return response
     else:
         edit_id = request.GET.get("edit")
         if edit_id and str(edit_id).isdigit():
@@ -650,6 +738,28 @@ def sorts_view(request):
         "form": form,
         "editing": editing,
     })
+
+
+def _ads_state(request):
+    query = QueryDict(request.POST.get("next") or "") if request.method == "POST" else request.GET
+    q = (query.get("q") or "").strip()
+    qs = Advertisement.objects.all()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(sponsor__icontains=q) | Q(section_title__icontains=q))
+    try:
+        number = int(query.get("page") or 1)
+    except ValueError:
+        number = 1
+    filters = query.copy()
+    for key in ("page", "edit", "sheet"):
+        filters.pop(key, None)
+    return {
+        "page": Paginator(qs, 20).get_page(number),
+        "q": q,
+        "filters": filters.urlencode(),
+        "next_query": query.urlencode(),
+        "total": qs.count(),
+    }
 
 
 @staff_console
@@ -664,36 +774,43 @@ def ads(request):
         if action in {"delete", "toggle"}:
             ad = get_object_or_404(Advertisement, pk=request.POST.get("ad"))
             if action == "delete":
-                _run(request, lambda: delete_ad(request.user, ad), "Publicité supprimée.")
+                ok = _run(request, lambda: delete_ad(request.user, ad), "Publicité supprimée.")
             else:
-                _run(request, lambda: set_ad_active(request.user, ad, not ad.is_active), "Diffusion mise à jour.")
+                ok = _run(request, lambda: set_ad_active(request.user, ad, not ad.is_active), "Diffusion mise à jour.")
+            if _hx(request):
+                if not ok:
+                    return _hx_toast(request)
+                return _hx_partial(request, "console/_ad_list.html", "publicites", _ads_state(request))
             return _ads_back(request)
         instance = get_object_or_404(Advertisement, pk=request.POST.get("ad")) if action == "update" else None
         form = AdForm(request.POST, request.FILES, instance=instance)
         if form.is_valid():
             _run(request, lambda: save_ad(request.user, form), "Publicité enregistrée.")
+            if _hx(request):
+                if action == "update":
+                    return _hx_redirect(_ads_back(request).url)
+                return _hx_partial(request, "console/_ad_list.html", "publicites", _ads_state(request), close_sheet=True)
             return _ads_back(request)
         editing = instance
         messages.error(request, "La publicité n'a pas été enregistrée. Vérifiez le visuel et les champs.")
+        if _hx(request):
+            extra = _ads_state(request)
+            extra.update({"form": form, "editing": editing})
+            response = _hx_partial(request, "console/_ad_form.html", "publicites", extra, status=422)
+            response["HX-Retarget"] = "#nouvelle"
+            response["HX-Reswap"] = "outerHTML"
+            return response
     else:
         edit_id = request.GET.get("edit")
         if edit_id and str(edit_id).isdigit():
             editing = Advertisement.objects.filter(pk=edit_id).first()
             if editing:
                 form = AdForm(instance=editing)
-    q = (request.GET.get("q") or "").strip()
-    qs = Advertisement.objects.all()
-    if q:
-        qs = qs.filter(Q(title__icontains=q) | Q(sponsor__icontains=q) | Q(section_title__icontains=q))
-    page = _page(request, qs)
-    return render_console(request, "console/ads.html", "publicites", {
-        "page": page,
-        "form": form,
-        "editing": editing,
-        "q": q,
-        "filters": _filters(request),
-        "total": qs.count(),
-    })
+    extra = _ads_state(request)
+    extra.update({"form": form, "editing": editing})
+    if _hx(request):
+        return render_console(request, "console/_ad_list.html", "publicites", extra)
+    return render_console(request, "console/ads.html", "publicites", extra)
 
 
 @staff_console
@@ -757,11 +874,18 @@ def home_sections(request):
                 price, days = 0, 30
             if not title or not 1 <= price <= 1_000_000 or not 1 <= days <= 365:
                 messages.error(request, "Indiquez un titre, un prix et une durée.")
+                if _hx(request):
+                    return _hx_toast(request)
             else:
                 last = HomeSection.objects.order_by("-order").values_list("order", flat=True).first() or 0
                 section = HomeSection.objects.create(slug=unique_slug(title), title=title, kind=HomeSection.Kind.CURATED, order=last + 10)
                 BoostOffer.objects.create(code=BoostOffer.Code.CUSTOM, title=title, price=price, days=days, section=section)
                 messages.success(request, f"Section « {title} » créée.")
+                if _hx(request):
+                    return _hx_partial(request, "console/_section_card.html", "sections", {
+                        "section": _decorate_section(section),
+                        "published": Application.objects.filter(status=Application.Status.PUBLISHED).order_by("name"),
+                    })
         elif action == "price":
             offer = get_object_or_404(BoostOffer, code=BoostOffer.Code.VITRINE)
             try:
@@ -781,16 +905,26 @@ def home_sections(request):
             app = get_object_or_404(Application, pk=request.POST.get("application"), status=Application.Status.PUBLISHED)
             place(section, app)
             messages.success(request, f"{app.name} ajoutée à {section.title}.")
+            if _hx(request):
+                return _hx_partial(request, "console/_section_entries.html", "sections", {"section": _decorate_section(section)})
         elif action == "remove":
             entry = get_object_or_404(SectionApp, pk=request.POST.get("entry"))
+            section = entry.section
             name = entry.application.name
             unplace(entry)
             messages.success(request, f"{name} retirée de la section.")
+            if _hx(request):
+                return _hx_partial(request, "console/_section_entries.html", "sections", {"section": _decorate_section(section)})
         elif action == "drop-premium":
             app = get_object_or_404(Application, pk=request.POST.get("application"))
             app.is_premium = False
             app.save(update_fields=["is_premium", "updated_at"])
             messages.success(request, f"{app.name} n'est plus dans Notre Sélection.")
+            if _hx(request):
+                section = HomeSection.objects.filter(slug="notre-selection").first()
+                if section is None:
+                    return _hx_toast(request)
+                return _hx_partial(request, "console/_section_entries.html", "sections", {"section": _decorate_section(section)})
         elif action == "reorder":
             raw = (request.POST.get("order") or "").split(",")
             ids = []
@@ -810,19 +944,14 @@ def home_sections(request):
             title = section.title
             section.delete()
             messages.success(request, f"Section « {title} » supprimée.")
+            if _hx(request):
+                return _hx_trigger(HttpResponse(status=200), request)
         else:
             messages.error(request, "Action inconnue.")
+            if _hx(request):
+                return _hx_toast(request)
         return redirect("console:sections")
-    sections = []
-    for section in HomeSection.objects.order_by("order", "pk"):
-        entries = list(section.entries.select_related("application").filter(live_filter()).order_by("order", "pk"))
-        section.live_entries = entries
-        if section.slug == "notre-selection":
-            placed = {entry.application_id for entry in entries}
-            section.legacy = list(Application.objects.filter(is_premium=True, status=Application.Status.PUBLISHED).exclude(pk__in=placed).order_by("name"))
-        else:
-            section.legacy = []
-        sections.append(section)
+    sections = [_decorate_section(section) for section in HomeSection.objects.order_by("order", "pk")]
     offer = BoostOffer.objects.filter(code=BoostOffer.Code.VITRINE).first()
     published = Application.objects.filter(status=Application.Status.PUBLISHED).order_by("name")
     return render_console(request, "console/sections.html", "sections", {

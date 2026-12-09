@@ -954,8 +954,14 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertEqual(saved.status_code, 200)
         html = self.client.get("/").content.decode()
         self.assertLess(html.find("Les plus populaires"), html.find("Applications pour vous"))
-        self.assertContains(self.client.get("/admin/sections/"), "data-section-sort")
+        sections_page = self.client.get("/admin/sections/")
+        self.assertContains(sections_page, "data-section-sort")
+        self.assertContains(sections_page, "hx-post")
+        self.assertContains(self.client.get("/admin/categories/"), "category-list")
         self.assertContains(self.client.get("/admin/applications/"), "app-icon")
+        rail = next((section for section in sections if section.rank_key != "for_you"), sections[0])
+        more = self.client.get(reverse("hub:section-more", args=[rail.slug]), {"offset": "0"})
+        self.assertEqual(more.status_code, 200)
 
 class TermsAndDirectoryTests(HubTestCase):
     def test_terms_are_public_and_the_directory_filters(self):

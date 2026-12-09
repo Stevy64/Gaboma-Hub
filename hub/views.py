@@ -123,12 +123,13 @@ def home_flow(limit=8):
             blocks.append({"kind": "catalogue", "title": section.title, "slug": section.slug})
             continue
         if section.kind == HomeSection.Kind.CURATED:
-            ids = curated_ids(section, limit)
+            ids = curated_ids(section, limit + 1)
         else:
-            ids = ranked_ids(section.rank_key or "recent", limit)
-        rail = _rail_from_ids(section.title, section.slug, ids)
+            ids = ranked_ids(section.rank_key or "recent", limit + 1)
+        rail = _rail_from_ids(section.title, section.slug, ids[:limit])
         if rail:
             rail["kind"] = "rail"
+            rail["has_more"] = len(ids) > limit
             blocks.append(rail)
     return blocks
 
@@ -241,6 +242,36 @@ def home(request):
         "showcase_ads": [], "discovery_ads": discovery_ads, "catalogue_ads": catalogue_ads,
         "promo_sections": promo_sections, "catalogue_sections": catalogue_sections})
     return set_visitor_cookie(response, visitor_token)
+
+@require_GET
+def section_more(request, slug):
+    """Suite d'une section, renvoyée au rail sans recharger l'accueil."""
+    section = get_object_or_404(HomeSection, slug=slug, is_active=True)
+    try:
+        offset = max(0, min(int(request.GET.get("offset") or 0), 400))
+    except ValueError:
+        offset = 0
+    page = 8
+    if section.rank_key == "for_you":
+        ids = []
+    elif section.kind == HomeSection.Kind.CURATED:
+        ids = curated_ids(section, offset + page + 1)
+    else:
+        ids = ranked_ids(section.rank_key or "recent", offset + page + 1)
+    chunk = ids[offset:offset + page]
+    apps = []
+    if chunk:
+        rows = with_card_stats(published_apps().filter(pk__in=chunk))
+        by_id = {app.pk: app for app in rows}
+        apps = [by_id[pk] for pk in chunk if pk in by_id]
+    return render(request, "hub/_rail_more.html", {
+        "applications": apps,
+        "favorite_ids": favorite_ids_for(request.user, apps),
+        "has_more": len(ids) > offset + page,
+        "section_slug": section.slug,
+        "next_offset": offset + page,
+    })
+
 
 @require_GET
 def catalogue(request):

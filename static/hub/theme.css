@@ -8607,9 +8607,30 @@ html body .app-preview.is-quiet .app-preview-body{
   padding:16px 8px 4px 20px;
 }
 html body .app-preview.is-quiet .app-preview-copycol{min-width:0;flex:1;padding-bottom:8px}
+html body .app-preview.is-quiet .app-preview-character-slot{
+  position:relative;flex:none;width:108px;height:148px;
+}
 html body .app-preview.is-quiet .app-preview-character{
   flex:none;width:108px;height:148px;object-fit:contain;object-position:center bottom;
   background:transparent;pointer-events:none;
+}
+html body .app-preview-slide.is-photo.is-pending,
+html body .app-preview-character-slot.is-pending{
+  background:#e7edf5;
+}
+html body .app-preview-slide.is-photo.is-pending img,
+html body .app-preview-character-slot.is-pending .app-preview-character{opacity:0}
+html body .app-preview-slide.is-photo.is-pending::after,
+html body .app-preview-character-slot.is-pending::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
+  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+}
+html body .app-preview-character-slot.is-pending{border-radius:24px 24px 0 0;overflow:hidden}
+html body .app-preview-character-slot.is-pending::after{inset:18px 16px 0;border-radius:22px 22px 0 0}
+@media (prefers-reduced-motion:reduce){
+  html body .app-preview-slide.is-photo.is-pending::after,
+  html body .app-preview-character-slot.is-pending::after{animation:none}
 }
 html body .app-preview.is-quiet .app-preview-name{
   margin:0;font-size:22px;line-height:1.15;font-weight:650;
@@ -9705,10 +9726,155 @@ html body .spotlight-pay-back{
   html body .spotlight-pay-check,
   html body .spotlight-offer button{animation:none;transition:none}
 }
+
+/* Cartes d'apps : pas de cœur, texte léger pour tenir dans la tuile. */
+html body .app-card.compact-card .compact-favorite{display:none!important}
+html body .app-card.compact-card .compact-identity h3,
+html body .app-card.compact-card .compact-identity h3 a,
+html body .app-card.compact-card .compact-category,
+html body .app-card.compact-card .compact-rating,
+html body .app-card.compact-card .compact-rating strong,
+html body .app-card.compact-card .compact-unrated,
+html body .app-card.compact-card .compact-description,
+html body.home-dual-mode .app-card.compact-card .compact-category,
+html body.home-dual-mode .app-card.compact-card .compact-rating,
+html body.home-dual-mode .app-card.compact-card .compact-rating strong,
+html body.home-dual-mode .app-card.compact-card .compact-unrated,
+html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-category,
+html body.is-search-ocean .stay-rail-square .compact-category,
+html body.is-search-ocean .stay-rail-banners .compact-category,
+html body.home-dual-mode .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode .stay-rail .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode #app-catalogue .app-card.compact-card .compact-identity h3,
+html body.is-search-ocean .stay-rail .compact-identity h3,
+html body.is-search-ocean .stay-rail-square .compact-identity h3,
+html body.is-search-ocean .stay-rail-banners .compact-identity h3,
+html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-identity h3,
+html body.home-dual-mode.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode.is-search-ocean .stay-rail-square .stay-rail .app-card.compact-card .compact-identity h3{
+  font-family:'DM Sans',sans-serif!important;
+  font-weight:300!important;
+  letter-spacing:-.01em;
+}
+html body .app-card.compact-card .compact-identity h3,
+html body .app-card.compact-card .compact-identity h3 a,
+html body.home-dual-mode .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode .stay-rail .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode #app-catalogue .app-card.compact-card .compact-identity h3,
+html body.is-search-ocean .stay-rail .compact-identity h3,
+html body.is-search-ocean .stay-rail-square .compact-identity h3,
+html body.is-search-ocean .stay-rail-banners .compact-identity h3,
+html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-identity h3,
+html body.home-dual-mode.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .app-card.compact-card .compact-identity h3,
+html body.home-dual-mode.is-search-ocean .stay-rail-square .stay-rail .app-card.compact-card .compact-identity h3{
+  font-size:12.5px!important;
+}
+html body .app-card.compact-card .compact-category,
+html body.home-dual-mode .app-card.compact-card .compact-category,
+html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-category,
+html body.is-search-ocean .stay-rail-square .compact-category,
+html body.is-search-ocean .stay-rail-banners .compact-category{
+  font-size:11px!important;
+}
+html body .app-card.compact-card .compact-rating,
+html body .app-card.compact-card .compact-unrated,
+html body.home-dual-mode .app-card.compact-card .compact-rating,
+html body.home-dual-mode .app-card.compact-card .compact-unrated{
+  font-size:11px!important;
+}
+@media (max-width:760px){
+  html body .app-card.compact-card .compact-identity h3,
+  html body .app-card.compact-card .compact-identity h3 a,
+  html body.home-dual-mode .app-card.compact-card .compact-identity h3,
+  html body.is-search-ocean .stay-rail-square .compact-identity h3,
+  html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-identity h3,
+  html body.home-dual-mode.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .app-card.compact-card .compact-identity h3{
+    font-size:11px!important;
+  }
+  html body .app-card.compact-card .compact-category,
+  html body.home-dual-mode .app-card.compact-card .compact-category,
+  html body.is-search-ocean .stay-rail-square .compact-category,
+  html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-category{
+    font-size:10px!important;
+  }
+  html body .app-card.compact-card .compact-rating,
+  html body .app-card.compact-card .compact-unrated,
+  html body.home-dual-mode .app-card.compact-card .compact-rating,
+  html body.home-dual-mode .app-card.compact-card .compact-unrated{
+    font-size:10px!important;
+  }
+}
 @media (max-width:760px){
   html body.account-studio .metric-picks{grid-template-columns:1fr 1fr;gap:8px}
   html body.account-studio .metric-picks button{min-height:76px;padding:10px 12px}
   html body.account-studio .metric-picks strong{font-size:18px}
   html body.account-studio .metric-plot-head{display:grid}
   html body.account-studio .metric-plot-head p{text-align:left}
+}
+
+/* Titres de sections et cartes promo : même famille légère que les cartes d'apps. */
+html body .stay-rail-head h3,
+html body.home-dual-mode .stay-rail-head h3,
+html body.is-search-ocean .stay-rail-head h3,
+html body.is-filtered-results .search-results-copy h3{
+  font-family:'DM Sans',sans-serif!important;
+  font-weight:400!important;
+  letter-spacing:-.02em;
+}
+html body .stay-rail-head h3,
+html body.home-dual-mode .stay-rail-head h3,
+html body.is-search-ocean .stay-rail-head h3{font-size:18px!important}
+html body.is-filtered-results .search-results-copy h3{font-size:clamp(18px,2vw,22px)!important}
+html body .promo-name,
+html body.home-dual-mode .promo-name,
+html body.is-search-ocean .promo-name,
+html body.is-search-ocean .promo-banners .promo-name,
+html body .promo-meta,
+html body.home-dual-mode .promo-meta,
+html body.is-search-ocean .promo-meta{
+  font-family:'DM Sans',sans-serif!important;
+  font-weight:300!important;
+  letter-spacing:-.01em;
+}
+html body .promo-name,
+html body.home-dual-mode .promo-name,
+html body.is-search-ocean .promo-name,
+html body.is-search-ocean .promo-banners .promo-name{font-size:12.5px!important}
+html body .promo-meta,
+html body.home-dual-mode .promo-meta,
+html body.is-search-ocean .promo-meta{font-size:11px!important}
+html body .promo-media.is-pending{position:relative;background:#e7edf5}
+html body .promo-media.is-pending img,
+html body .promo-media.is-pending video{opacity:0}
+html body .promo-media.is-pending::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
+  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+}
+html body .stay-rail>.rail-sentinel{
+  align-self:flex-start;flex:0 0 156px;width:156px;height:220px;border-radius:22px;
+  background:#e7edf5;position:relative;overflow:hidden;
+}
+html body .stay-rail>.rail-sentinel::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
+  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+}
+@media (max-width:760px){
+  html body .stay-rail-head h3,
+  html body.home-dual-mode .stay-rail-head h3,
+  html body.is-search-ocean .stay-rail-head h3{font-size:15px!important}
+  html body.is-filtered-results .search-results-copy h3{font-size:16px!important}
+  html body .promo-name,
+  html body.home-dual-mode .promo-name,
+  html body.is-search-ocean .promo-name,
+  html body.is-search-ocean .promo-banners .promo-name{font-size:11px!important}
+  html body .promo-meta,
+  html body.home-dual-mode .promo-meta,
+  html body.is-search-ocean .promo-meta{font-size:10px!important}
+  html body .stay-rail>.rail-sentinel{flex-basis:92px;width:92px;height:150px;border-radius:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  html body .promo-media.is-pending::after,
+  html body .stay-rail>.rail-sentinel::after{animation:none}
 }

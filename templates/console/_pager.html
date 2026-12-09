@@ -1,7 +1,7 @@
 {% if page.paginator.num_pages > 1 %}
 <nav class="pager" aria-label="Pagination">
-  {% if page.has_previous %}<a class="act violet compact" href="?{{ filters }}{% if filters %}&{% endif %}page={{ page.previous_page_number }}"><span>Précédent</span><i aria-hidden="true">{% include "console/_icon.html" with name="back" %}</i></a>{% endif %}
+  {% if page.has_previous %}<a class="act violet compact" href="?{{ filters }}{% if filters %}&{% endif %}page={{ page.previous_page_number }}" {% if hx_list %}hx-get="?{{ filters }}{% if filters %}&{% endif %}page={{ page.previous_page_number }}" hx-target="#{{ hx_list }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span>Précédent</span><i aria-hidden="true">{% include "console/_icon.html" with name="back" %}</i></a>{% endif %}
   <span>{{ page.start_index }}–{{ page.end_index }} sur {{ page.paginator.count }}</span>
-  {% if page.has_next %}<a class="act violet compact" href="?{{ filters }}{% if filters %}&{% endif %}page={{ page.next_page_number }}"><span>Suivant</span><i aria-hidden="true">{% include "console/_icon.html" with name="forward" %}</i></a>{% endif %}
+  {% if page.has_next %}<a class="act violet compact" href="?{{ filters }}{% if filters %}&{% endif %}page={{ page.next_page_number }}" {% if hx_list %}hx-get="?{{ filters }}{% if filters %}&{% endif %}page={{ page.next_page_number }}" hx-target="#{{ hx_list }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span>Suivant</span><i aria-hidden="true">{% include "console/_icon.html" with name="forward" %}</i></a>{% endif %}
 </nav>
 {% endif %}

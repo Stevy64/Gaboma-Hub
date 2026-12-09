@@ -77,7 +77,7 @@
   {% else %}
   <section class="stay-carousel stay-rail-{{ block.layout|default:'square' }}" data-stay-rail aria-labelledby="rail-{{ block.slug }}">
     <div class="stay-rail-head"><h3 id="rail-{{ block.slug }}">{{ block.title }}</h3><a class="stay-more" href="{{ block.more_url }}" aria-label="Voir plus">{% ui_icon 'chevron-right' %}</a></div>
-    <div class="stay-rail is-pending" data-skeleton-rail>{% for app in block.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}</div>
+    <div class="stay-rail is-pending" data-skeleton-rail>{% for app in block.apps %}{% include 'hub/_app_card.html' with app=app %}{% endfor %}{% if block.has_more %}<span class="rail-sentinel" hx-get="{% url 'hub:section-more' block.slug %}?offset={{ block.apps|length }}" hx-trigger="intersect once" hx-swap="outerHTML" aria-hidden="true"></span>{% endif %}</div>
   </section>
   {% endif %}
   {% empty %}
@@ -123,16 +123,24 @@
 </section>
 {% if not is_filtered %}</div>{% endif %}
 <script>
-document.querySelectorAll("[data-skeleton-rail]").forEach((rail) => {
-  rail.classList.remove("is-pending");
-  rail.querySelectorAll(".compact-cover.is-pending").forEach((cover) => {
-    const image = cover.querySelector("img");
-    const done = () => cover.classList.remove("is-pending");
-    if (!image || image.complete) { done(); return; }
-    image.addEventListener("load", done, { once: true });
-    image.addEventListener("error", done, { once: true });
-    window.setTimeout(done, 1200);
-  });
-});
+(() => {
+  const settleHost = (host) => {
+    const media = host.querySelector("img, video");
+    const done = () => host.classList.remove("is-pending");
+    if (!media) { done(); return; }
+    const ready = media.tagName === "IMG" ? media.complete : media.readyState >= 2;
+    if (ready) { done(); return; }
+    media.addEventListener("load", done, { once: true });
+    media.addEventListener("loadeddata", done, { once: true });
+    media.addEventListener("error", done, { once: true });
+    window.setTimeout(done, 1600);
+  };
+  const arm = (root) => {
+    (root || document).querySelectorAll(".compact-cover.is-pending, .promo-media.is-pending").forEach(settleHost);
+  };
+  document.querySelectorAll("[data-skeleton-rail]").forEach((rail) => rail.classList.remove("is-pending"));
+  arm(document);
+  document.body.addEventListener("htmx:afterSettle", () => arm(document));
+})();
 </script>
 {% endblock %}
