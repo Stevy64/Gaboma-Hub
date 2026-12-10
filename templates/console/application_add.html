@@ -34,12 +34,15 @@
   </div>
   <label for="{{ form.website_url.id_for_label }}">Adresse web</label>{{ form.website_url }}{{ form.website_url.errors }}
   <h2>Visuels</h2>
-  <div class="pair">
+  <div class="pair color-choice" data-color-choice>
     <div>
-      <label for="{{ form.color.id_for_label }}">Couleur</label>{{ form.color }}
+      <span class="field-label">{{ form.use_color.label }}</span>
+      {{ form.use_color }}
+      {{ form.use_color.errors }}
     </div>
-    <div>
-      <label for="{{ form.icon.id_for_label }}">Icône</label>{{ form.icon }}
+    <div data-color-field>
+      <label for="{{ form.color.id_for_label }}">Couleur</label>{{ form.color }}
+      {{ form.color.errors }}
     </div>
   </div>
   <span class="field-label">Logo</span>

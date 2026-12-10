@@ -5,31 +5,63 @@
   <div><p class="kicker">Facturation</p><h1>Paiements</h1></div>
   <span class="pill">{{ total }}</span>
 </header>
-<section class="panel tight">
-  <h2>Abonnement annuel</h2>
-  <p class="lead">Tarif actuel : {{ fee }} FCFA. Il s'applique aux prochaines souscriptions.</p>
-  {% if can_edit_pay and can_edit_settings %}
-  <form class="filters" method="post">{% csrf_token %}
-    <input type="hidden" name="action" value="fee">
-    <label class="sr" for="fee">Nouveau tarif</label>
-    {{ fee_form.submission_fee }}
-    <button class="act peach" type="submit" data-danger="Changer le tarif annuel de l'abonnement ?"><span>Enregistrer le tarif</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
-  </form>
-  {% endif %}
-</section>
-<section class="panel tight">
-  <h2>Mode de publication</h2>
-  <p class="lead">Un seul mode est actif. Le mode payant, via Paiement Mobile, est celui de départ.{% if listing_mode == "free" and free_until %} Gratuit jusqu'au {{ free_until|date:"d/m/Y H:i" }}.{% endif %}</p>
-  {% if can_edit_pay and can_edit_settings %}
-  <form class="stack" method="post">{% csrf_token %}
-    <input type="hidden" name="action" value="mode">
-    <label class="switch"><input type="radio" name="listing_mode" value="paid" {% if listing_mode != "free" %}checked{% endif %}><span class="knob" aria-hidden="true"></span><span>Payant</span></label>
-    <label class="switch"><input type="radio" name="listing_mode" value="free" {% if listing_mode == "free" %}checked{% endif %}><span class="knob" aria-hidden="true"></span><span>Gratuit</span></label>
-    <label for="free-days">Fenêtre gratuite, en jours</label>
-    <input class="control" id="free-days" type="number" name="days" min="1" max="365" value="7">
-    <button class="act peach" type="submit"><span>Enregistrer le mode</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
-  </form>
-  {% endif %}
+<div class="pay-top" data-listing-modes>
+  <section class="panel tight">
+    <h2>Mode de publication</h2>
+    <p class="lead">Un seul mode est actif. L'autre partie est grisée.</p>
+    {% if can_edit_pay and can_edit_settings %}
+    <form class="stack" method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="mode">
+      <div class="color-choice">
+        <div id="id_listing_mode">
+          <div><label><input type="radio" name="listing_mode" value="paid" {% if listing_mode != "free" %}checked{% endif %}> Automatique</label></div>
+          <div><label><input type="radio" name="listing_mode" value="free" {% if listing_mode == "free" %}checked{% endif %}> Manuel</label></div>
+        </div>
+      </div>
+      <p class="mode-pane lead" data-for-mode="paid">Le créateur choisit une offre, puis paie par Paiement Mobile.</p>
+      <p class="mode-pane lead" data-for-mode="free">Le créateur choisit une offre, puis WhatsApp s'ouvre avec le message de cette offre. Le numéro se règle dans Paramètres.</p>
+      <button class="act peach" type="submit"><span>Enregistrer le mode</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+<section class="panel">
+  <h2>Offres</h2>
+  <p class="lead">Découverte, Croissance et Leader. Chaque offre se choisit pour 3 mois ou pour un an. Ouvrez une offre pour changer son prix, son badge ou ses avantages.</p>
+  {% for plan, form in plans %}
+  <details class="plan-fold"{% if plan.highlighted %} open{% endif %}>
+    <summary>
+      <strong>{{ plan.name }}</strong>
+      {% if plan.badge %}<em>{{ plan.badge }}</em>{% endif %}
+      <b>{{ plan.monthly_price }} FCFA / 3 mois · {{ plan.annual_price }} FCFA / an</b>
+    </summary>
+    <form class="stack plan-editor" method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="plan">
+      <input type="hidden" name="plan" value="{{ plan.pk }}">
+      <label for="{{ form.name.id_for_label }}">Nom</label>{{ form.name }}
+      <label for="{{ form.pitch.id_for_label }}">Accroche</label>{{ form.pitch }}
+      <label for="{{ form.audience.id_for_label }}">Cible</label>{{ form.audience }}
+      <div class="pair">
+        <div><label for="{{ form.annual_price.id_for_label }}">Annuel (FCFA)</label>{{ form.annual_price }}</div>
+        <div><label for="{{ form.monthly_price.id_for_label }}">3 mois (FCFA)</label>{{ form.monthly_price }}</div>
+      </div>
+      <div class="pair">
+        <div><label for="{{ form.app_limit.id_for_label }}">Applications</label>{{ form.app_limit }}</div>
+        <div><label for="{{ form.badge.id_for_label }}">Badge</label>{{ form.badge }}</div>
+      </div>
+      <label for="{{ form.perks.id_for_label }}">Avantages, un par ligne</label>{{ form.perks }}
+      <div class="pay-switches">
+        <label class="switch">{{ form.highlighted }}<span class="knob" aria-hidden="true"></span><span>Mise en avant</span></label>
+        <label class="switch">{{ form.is_active }}<span class="knob" aria-hidden="true"></span><span>Visible</span></label>
+      </div>
+      {% if can_edit_pay and can_edit_settings %}
+      <button class="act peach" type="submit"><span>Enregistrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+      {% endif %}
+    </form>
+  </details>
+  {% empty %}
+  <p class="empty">Aucune offre. Relancez les migrations pour créer Découverte, Croissance et Leader.</p>
+  {% endfor %}
 </section>
 <details class="fold{% if q or status %} is-open{% endif %}" open>
   <summary><span>{% include "console/_icon.html" with name="search" %}Rechercher un paiement</span></summary>
@@ -80,20 +112,26 @@
 <p class="empty">Aucun paiement pour ce filtre.</p>
 {% endif %}
 {% if can_edit_pay %}
-<section class="panel">
-  <h2>Confirmer un reçu</h2>
+<details class="panel pay-receipt">
+  <summary>Confirmer un reçu hors ligne</summary>
   <form class="stack" method="post" data-danger="Confirmer la réception des fonds ? L'abonnement sera marqué payé.">{% csrf_token %}
     <input type="hidden" name="action" value="manual">
-    <label for="application">Application</label>
-    <input id="application" name="application" inputmode="numeric" required placeholder="Numéro de fiche">
+    <div class="pair">
+      <div>
+        <label for="application">N° de fiche</label>
+        <input id="application" name="application" inputmode="numeric" required placeholder="Identifiant">
+      </div>
+      <div>
+        <label for="{{ manual_form.amount.id_for_label }}">Montant reçu</label>
+        {{ manual_form.amount }}
+      </div>
+    </div>
     <label for="{{ manual_form.receipt.id_for_label }}">Référence du reçu</label>
     {{ manual_form.receipt }}
-    <label for="{{ manual_form.amount.id_for_label }}">Montant reçu</label>
-    {{ manual_form.amount }}
     <label for="{{ manual_form.note.id_for_label }}">Motif</label>
     {{ manual_form.note }}
     <button class="act gold" type="submit"><span>Confirmer le reçu</span><i aria-hidden="true">{% include "console/_icon.html" with name="send" %}</i></button>
   </form>
-</section>
+</details>
 {% endif %}
 {% endblock %}

@@ -39,6 +39,59 @@ document.querySelectorAll('input[type="file"][name="logo"], input[type="file"][n
   });
 });
 
+document.querySelectorAll('input[type="file"][name="showcase"]').forEach((input) => {
+  const kept = [];
+  const drop = input.closest('.journey-drop');
+  const field = input.closest('.journey-field');
+  if (!field) return;
+  const list = document.createElement('div');
+  list.className = 'journey-shots';
+  field.append(list);
+  let writing = false;
+  const paint = () => {
+    list.replaceChildren();
+    kept.forEach((file, index) => {
+      const figure = document.createElement('figure');
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.alt = '';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Retirer cette image');
+      remove.textContent = '×';
+      remove.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        kept.splice(index, 1);
+        sync();
+      });
+      figure.append(img, remove);
+      list.append(figure);
+    });
+    if (drop) {
+      drop.classList.toggle('is-filled', kept.length > 0);
+      drop.dataset.upload = kept.length
+        ? kept.length + (kept.length > 1 ? ' images' : ' image')
+        : 'Ajouter au moins deux images';
+    }
+  };
+  const sync = () => {
+    const transfer = new DataTransfer();
+    kept.forEach((file) => transfer.items.add(file));
+    writing = true;
+    input.files = transfer.files;
+    writing = false;
+    paint();
+  };
+  input.addEventListener('change', () => {
+    if (writing) return;
+    [...input.files].forEach((file) => {
+      if (['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) kept.push(file);
+    });
+    sync();
+  });
+});
+
 // Préférence visuelle seulement ; le catalogue et ses permissions restent côté serveur.
 (() => {
   const catalogue = document.querySelector('#app-catalogue');
@@ -388,7 +441,10 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
           pay.querySelector('[data-pay-text]').textContent = article.dataset.offerText || '';
           pay.querySelector('[data-pay-price]').textContent = article.dataset.offerPrice || '';
           pay.querySelector('input[name="offer"]').value = article.dataset.offerId || '';
-          pay.querySelector('[data-pay-submit]').textContent = 'Payer ' + (article.dataset.offerAmount || '') + ' FCFA';
+          const payLabel = pay.querySelector('[data-pay-label]');
+          const payText = 'Payer ' + (article.dataset.offerAmount || '') + ' FCFA';
+          if (payLabel) payLabel.textContent = payText;
+          else pay.querySelector('[data-pay-submit]').textContent = payText;
           openPay();
           return;
         }
@@ -414,7 +470,9 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
             pay.classList.remove('is-error');
             pay.classList.add('is-ready');
             if (ready) ready.hidden = false;
-            button.textContent = 'Ouverture…';
+            const opening = button.querySelector('[data-pay-label]');
+            if (opening) opening.textContent = 'Ouverture…';
+            else button.textContent = 'Ouverture…';
             window.setTimeout(() => location.assign(data.checkout_url), 480);
             return;
           }

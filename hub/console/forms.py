@@ -5,13 +5,13 @@ from __future__ import annotations
 from django import forms
 
 from hub.images import PublicImageField
-from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance
+from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance, ListingPlan
 
 
 def dress(form: forms.BaseForm) -> None:
     """Pose une classe commune, sans toucher aux cases à cocher."""
     for field in form.fields.values():
-        if isinstance(field.widget, forms.CheckboxInput):
+        if isinstance(field.widget, (forms.CheckboxInput, forms.RadioSelect)):
             continue
         field.widget.attrs.setdefault("class", "control")
 
@@ -52,6 +52,25 @@ class HubSettingsForm(Dressed, forms.ModelForm):
 
 class FeeForm(Dressed, forms.Form):
     submission_fee = forms.IntegerField(min_value=1, max_value=1_000_000, label="Abonnement annuel (FCFA)")
+
+
+class PioneerForm(Dressed, forms.Form):
+    pioneer_enabled = forms.BooleanField(required=False, label="Offre Pionniers")
+    pioneer_slots = forms.IntegerField(min_value=0, max_value=100, label="Places")
+    pioneer_percent = forms.IntegerField(min_value=0, max_value=90, label="Réduction (%)")
+
+
+class ListingPlanForm(Dressed, forms.ModelForm):
+    class Meta:
+        model = ListingPlan
+        fields = [
+            "name", "pitch", "audience", "annual_price", "monthly_price",
+            "app_limit", "perks", "badge", "highlighted", "is_active",
+        ]
+        widgets = {
+            "pitch": forms.Textarea(attrs={"rows": 2}),
+            "perks": forms.Textarea(attrs={"rows": 4}),
+        }
 
 
 class CategoryForm(Dressed, forms.Form):
@@ -151,7 +170,30 @@ class FilterForm(Dressed, forms.ModelForm):
         return saved
 
 
-class ApplicationCreateForm(Dressed, forms.ModelForm):
+class ColorChoiceMixin:
+    """Oui ouvre le choix de couleur. Non enregistre le blanc."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        color = getattr(self.instance, "color", "") or ""
+        custom = bool(getattr(self.instance, "pk", None) and color and color != Application.Color.WHITE)
+        self.fields["use_color"] = forms.ChoiceField(
+            label="Couleurs",
+            choices=(("yes", "Oui"), ("no", "Non")),
+            widget=forms.RadioSelect,
+            initial="yes" if custom else "no",
+        )
+        if not custom:
+            self.fields["color"].initial = Application.Color.WHITE
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("use_color") != "yes":
+            cleaned["color"] = Application.Color.WHITE
+        return cleaned
+
+
+class ApplicationCreateForm(ColorChoiceMixin, Dressed, forms.ModelForm):
     """Nouvelle fiche offerte par l'administration. Le slug vide est généré ensuite."""
 
     slug = forms.SlugField(required=False, label="Adresse publique")
@@ -178,7 +220,7 @@ class ApplicationCreateForm(Dressed, forms.ModelForm):
         model = Application
         fields = [
             "name", "slug", "category", "description", "about", "creator_name", "creator_city",
-            "website_url", "color", "icon", "is_premium", "logo", "banner", "status",
+            "website_url", "color", "is_premium", "logo", "banner", "status",
         ]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
@@ -207,7 +249,7 @@ class PhotoForm(Dressed, forms.ModelForm):
         fields = ["image", "caption"]
 
 
-class ApplicationEditForm(Dressed, forms.ModelForm):
+class ApplicationEditForm(ColorChoiceMixin, Dressed, forms.ModelForm):
     """Fiche éditable sans toucher au tarif figé, au slug ni à l'état de modération."""
 
     logo = PublicImageField(
@@ -220,17 +262,31 @@ class ApplicationEditForm(Dressed, forms.ModelForm):
         required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
     )
+    plan_code = forms.ChoiceField(label="Offre", required=False)
 
     class Meta:
         model = Application
         fields = [
             "name", "category", "description", "about", "creator_name", "creator_city",
-            "website_url", "color", "icon", "is_premium", "logo", "banner",
+            "website_url", "color", "plan_code", "is_premium", "logo", "banner",
         ]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
             "about": forms.Textarea(attrs={"rows": 5}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from hub.models import ListingPlan
+        choices = [("", "Aucune")]
+        codes = set()
+        for plan in ListingPlan.objects.filter(is_active=True):
+            choices.append((plan.code, plan.name))
+            codes.add(plan.code)
+        current = (self.instance.plan_code or "") if self.instance is not None else ""
+        if current and current not in codes:
+            choices.append((current, current))
+        self.fields["plan_code"].choices = choices
 
     def save(self, commit=True):
         previous = {}

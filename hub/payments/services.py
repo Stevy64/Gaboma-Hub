@@ -50,7 +50,7 @@ def grant_free_publication(application, user):
     payment.refresh_from_db()
     return payment
 
-def start_checkout(application, user):
+def start_checkout(application, user, term_days=None):
     if application.submitted_by_id != user.pk or application.is_admin_added:
         raise ValidationError("Cette soumission ne vous appartient pas.")
     if not singpay_service.is_configured:
@@ -72,7 +72,7 @@ def start_checkout(application, user):
                 app.fee_amount = price
                 app.save(update_fields=["fee_amount", "updated_at"])
         payment = Payment.objects.create(application=app, user=user, amount=app.fee_amount,
-            currency="XAF", reference=f"HUB-{uuid.uuid4().hex.upper()}")
+            currency="XAF", reference=f"HUB-{uuid.uuid4().hex.upper()}", term_days=term_days or None)
     path = reverse("hub:payment-return", kwargs={"public_id": payment.public_id})
     try:
         ok, data = singpay_service.init_payment(amount=payment.amount, order_id=payment.reference,

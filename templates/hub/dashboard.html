@@ -134,15 +134,20 @@
               </div>
               <p>{% if offer.code == "vitrine" %}Visible dans Notre Sélection et dans En ce moment.{% elif offer.section %}Visible dans la section « {{ offer.section.title }} ».{% else %}Visible dans une section de l'accueil.{% endif %}</p>
               <p class="spotlight-meta"><strong>{{ offer.price }} FCFA</strong> · {{ offer.days }} jour{{ offer.days|pluralize }}</p>
-              <button type="button" data-spotlight-choose>Choisir</button>
+              <button type="button" data-spotlight-choose><span>Choisir</span>{% ui_icon "rocket" %}</button>
             </article>
             {% endfor %}
           </div>
           <div class="spotlight-pay" hidden>
             <button type="button" class="spotlight-pay-backdrop" data-spotlight-pay-close aria-label="Fermer"></button>
             <div class="spotlight-pay-card" role="dialog" aria-modal="true" aria-labelledby="spotlight-pay-title">
-              <p class="spotlight-pay-kicker">Paiement</p>
-              <h3 id="spotlight-pay-title" data-pay-title></h3>
+              <div class="spotlight-pay-head">
+                <div>
+                  <p class="spotlight-pay-kicker">Paiement</p>
+                  <h3 id="spotlight-pay-title" data-pay-title></h3>
+                </div>
+                <img class="spotlight-pay-character" src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="96" height="128">
+              </div>
               <p data-pay-text></p>
               <p class="spotlight-pay-price" data-pay-price></p>
               <p class="spotlight-pay-error" data-pay-error hidden></p>
@@ -150,7 +155,7 @@
               <form method="post" action="">
                 {% csrf_token %}
                 <input type="hidden" name="offer" value="">
-                <button type="submit" data-pay-submit>Payer</button>
+                <button type="submit" data-pay-submit><span data-pay-label>Payer</span>{% ui_icon "cash" %}</button>
               </form>
               <button type="button" class="spotlight-pay-back" data-spotlight-pay-close>Retour aux offres</button>
             </div>
@@ -178,7 +183,10 @@
         <div><dt>Note</dt><dd>{% if audience_app.rating_avg %}{{ audience_app.rating_avg|floatformat:1 }} / 5{% else %}Aucun avis{% endif %}</dd></div>
         <div><dt>Publiée le</dt><dd>{% if audience_app.reviewed_at %}{{ audience_app.reviewed_at|date:"d/m/Y à H:i" }}{% else %}{{ audience_app.created_at|date:"d/m/Y à H:i" }}{% endif %}</dd></div>
         <div><dt>Créée le</dt><dd>{{ audience_app.created_at|date:"d/m/Y à H:i" }}</dd></div>
-        <div><dt>Abonnement</dt><dd>{% if audience_app.is_admin_added %}Offert{% elif audience_app.coverage_until %}jusqu'au {{ audience_app.coverage_until|date:"d/m/Y à H:i" }}{% else %}Aucun règlement{% endif %}</dd></div>
+        <div><dt>Abonnement</dt><dd>{% if audience_app.subscription_badge %}{{ audience_app.subscription_badge }}{% elif audience_app.is_admin_added %}Offert{% elif audience_app.coverage_until %}jusqu'au {{ audience_app.coverage_until|date:"d/m/Y à H:i" }}{% else %}Aucun règlement{% endif %}</dd></div>
+        {% if audience_app.quarter_report %}
+        <div><dt>Rapport {{ audience_app.quarter_report.label }}</dt><dd>{{ audience_app.quarter_report.views }} vues · {{ audience_app.quarter_report.opens }} clics · {{ audience_app.quarter_report.favorites }} favoris · {{ audience_app.quarter_report.reviews }} avis</dd></div>
+        {% endif %}
         <div><dt>Tarif</dt><dd>{% if audience_app.is_admin_added %}Offert{% else %}{{ audience_app.fee_amount }} FCFA / an{% endif %}</dd></div>
       </dl>
       <h3 class="studio-sub">Paiements</h3>
@@ -210,10 +218,12 @@
             </div>
             <span class="studio-status status-published">Publiée</span>
             <ul class="studio-stats">
+              <li><strong>{{ app.view_count|default:0|short_count }}</strong><span>consultations</span></li>
+              {% if app.plan_code != "decouverte" %}<li><strong>{{ app.open_count|default:0|short_count }}</strong><span>ouvertures</span></li>{% endif %}
+              {% if app.plan_code == "leader" or not app.plan_code %}
               <li><strong>{{ app.like_count|default:0|short_count }}</strong><span>favoris</span></li>
               <li><strong>{{ app.review_total|default:0|short_count }}</strong><span>avis</span></li>
-              <li><strong>{{ app.view_count|default:0|short_count }}</strong><span>consultations</span></li>
-              <li><strong>{{ app.open_count|default:0|short_count }}</strong><span>ouvertures</span></li>
+              {% endif %}
             </ul>
             {% ui_icon 'chevron-right' %}
           </a>

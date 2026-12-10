@@ -27,8 +27,13 @@
       <h3 data-metric-title>Consultations</h3>
       <p data-metric-note></p>
     </div>
-    <svg data-metric-svg viewBox="0 0 640 188" role="img" aria-label="Consultations"></svg>
-    <div class="metric-axis" data-metric-axis></div>
+    <div class="metric-graph">
+      <div class="metric-y" data-metric-y></div>
+      <div class="metric-canvas">
+        <svg data-metric-svg viewBox="0 0 640 160" role="img" aria-label="Consultations"></svg>
+        <div class="metric-x" data-metric-x></div>
+      </div>
+    </div>
   </div>
 </section>
 <script>
@@ -42,7 +47,8 @@
     var svg = root.querySelector("[data-metric-svg]");
     var title = root.querySelector("[data-metric-title]");
     var note = root.querySelector("[data-metric-note]");
-    var axis = root.querySelector("[data-metric-axis]");
+    var yAxis = root.querySelector("[data-metric-y]");
+    var xAxis = root.querySelector("[data-metric-x]");
     var metrics = data.metrics || [];
     metrics.forEach(function (metric) {
       var button = root.querySelector('[data-metric="' + metric.key + '"]');
@@ -61,40 +67,41 @@
       var peak = points.reduce(function (max, point) { return Math.max(max, point.value); }, 0);
       var top = peak || 1;
       var width = 640;
-      var height = 188;
-      var padLeft = 32;
-      var padTop = 18;
-      var padBottom = 8;
-      var inner = height - padTop - padBottom;
+      var height = 160;
       var gap = points.length > 20 ? 3 : 6;
-      var plot = width - padLeft;
-      var barWidth = points.length ? (plot - gap * Math.max(points.length - 1, 0)) / points.length : plot;
+      var barWidth = points.length ? (width - gap * Math.max(points.length - 1, 0)) / points.length : width;
       var parts = [];
-      (peak > 1 ? [0, 0.5, 1] : (peak ? [0, 1] : [0])).forEach(function (step) {
-        var y = (padTop + inner - step * inner).toFixed(1);
-        var label = Math.round(peak * step);
-        parts.push('<line x1="0" y1="' + y + '" x2="640" y2="' + y + '" stroke="#ece7df" stroke-width="1"></line>');
-        parts.push('<text x="0" y="' + (Number(y) - 4) + '" fill="#8a8178" font-size="11">' + label + "</text>");
+      [0, peak > 1 ? 0.5 : null, 1].forEach(function (step) {
+        if (step === null) return;
+        var y = (height - 1 - step * (height - 2)).toFixed(1);
+        parts.push('<line x1="0" y1="' + y + '" x2="640" y2="' + y + '" stroke="#e6dfd6" stroke-width="1"></line>');
       });
       points.forEach(function (point, index) {
-        var bar = peak ? (point.value / top) * inner : 0;
-        var x = padLeft + index * (barWidth + gap);
+        var bar = peak ? (point.value / top) * (height - 2) : 0;
+        var x = index * (barWidth + gap);
         var shown = Math.max(bar, point.value ? 3 : 0);
         var fill = point.value ? metric.color : "#e6e1d8";
         parts.push(
-          '<rect x="' + x.toFixed(1) + '" y="' + (padTop + inner - shown).toFixed(1) +
+          '<rect x="' + x.toFixed(1) + '" y="' + (height - 1 - shown).toFixed(1) +
           '" width="' + Math.max(barWidth, 1).toFixed(1) + '" height="' + shown.toFixed(1) +
           '" rx="4" fill="' + fill + '" style="animation-delay:' + (index * 18) + 'ms"><title>' + point.label + " : " + point.value + "</title></rect>"
         );
       });
       svg.innerHTML = parts.join("");
       svg.setAttribute("aria-label", metric.label + ", " + (data.note || ""));
-      var step = Math.max(1, Math.ceil(points.length / 6));
-      axis.innerHTML = points.map(function (point, index) {
-        var show = index === 0 || index === points.length - 1 || point.label === "Avant" || index % step === 0;
-        return "<span>" + (show ? point.label : "") + "</span>";
+      var yLabels = [peak];
+      if (peak > 1) yLabels.push(Math.round(peak / 2));
+      yLabels.push(0);
+      yAxis.innerHTML = yLabels.filter(function (label, index) {
+        return yLabels.indexOf(label) === index;
+      }).map(function (label) { return "<span>" + label + "</span>"; }).join("");
+      var marks = [0];
+      var step = Math.max(1, Math.round((points.length - 1) / 4));
+      for (var index = step; index < points.length - 1; index += step) marks.push(index);
+      if (points.length > 1) marks.push(points.length - 1);
+      xAxis.innerHTML = marks.map(function (index) {
+        return "<span>" + points[index].label + "</span>";
       }).join("");
-      axis.style.gridTemplateColumns = "repeat(" + Math.max(points.length, 1) + ", minmax(0, 1fr))";
     }
 
     root.querySelectorAll("[data-metric]").forEach(function (button) {

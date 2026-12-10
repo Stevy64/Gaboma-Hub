@@ -53,8 +53,11 @@ class HubAppearance(models.Model):
     ios_app = models.FileField("application Apple", upload_to=native_package_path, blank=True, help_text="Fichier .ipa, 80 Mo maximum. Proposé sur iPhone. Sans fichier, le Hub explique l'ajout à l'écran d'accueil.")
     showcase_enabled = models.BooleanField("afficher la vitrine", default=True)
     discovery_enabled = models.BooleanField("afficher les carrousels de découverte", default=True)
-    listing_mode = models.CharField("mode de publication", max_length=8, choices=[("paid", "Payant"), ("free", "Gratuit")], default="paid")
+    listing_mode = models.CharField("mode de publication", max_length=8, choices=[("paid", "Automatique"), ("free", "Manuel")], default="paid")
     free_until = models.DateTimeField("publication gratuite jusqu'au", null=True, blank=True)
+    pioneer_enabled = models.BooleanField("offre pionniers", default=True)
+    pioneer_slots = models.PositiveSmallIntegerField("places pionniers", default=5)
+    pioneer_percent = models.PositiveSmallIntegerField("réduction pionniers (%)", default=50)
     updated_at = models.DateTimeField("mise à jour", auto_now=True)
     class Meta:
         verbose_name = "paramètres du Hub"
@@ -69,12 +72,23 @@ class HubAppearance(models.Model):
     def current(cls):
         return cls.objects.first() or cls()
 
-    def publication_is_free(self):
-        return self.listing_mode == "free" and bool(self.free_until) and self.free_until > timezone.now()
+    def is_manual(self):
+        return self.listing_mode == "free"
 
-    def whatsapp_href(self):
+    def publication_is_free(self):
+        return False
+
+    def pioneer_remaining_percent(self):
+        if not self.pioneer_enabled or not self.pioneer_slots:
+            return 100
+        published = Application.objects.filter(is_admin_added=False, status=Application.Status.PUBLISHED).count()
+        if published >= self.pioneer_slots:
+            return 100
+        return max(10, 100 - min(90, int(self.pioneer_percent or 0)))
+
+    def whatsapp_href(self, text=""):
         from .phones import whatsapp_href
-        return whatsapp_href(self.whatsapp_number, "Bonjour, je souhaite contacter l'équipe Gaboma Hub.")
+        return whatsapp_href(self.whatsapp_number, text or "Bonjour, je souhaite contacter l'équipe Gaboma Hub.")
 
     def contact_links(self):
         links = []
@@ -167,6 +181,52 @@ class HomeSection(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ListingPlan(models.Model):
+    """Offre d'abonnement choisie à la soumission. Les montants se règlent dans la console."""
+
+    code = models.SlugField("code", max_length=20, unique=True)
+    name = models.CharField("nom", max_length=40)
+    pitch = models.CharField("accroche", max_length=240)
+    audience = models.CharField("cible", max_length=180, blank=True)
+    annual_price = models.PositiveIntegerField("tarif annuel (FCFA)", default=10000)
+    monthly_price = models.PositiveIntegerField("tarif mensuel (FCFA)", default=1500)
+    monthly_enabled = models.BooleanField("proposer le paiement mensuel", default=False)
+    app_limit = models.PositiveSmallIntegerField("applications incluses", default=1)
+    perks = models.TextField("avantages", blank=True, help_text="Un avantage par ligne.")
+    badge = models.CharField("badge", max_length=24, blank=True)
+    highlighted = models.BooleanField("mise en avant", default=False)
+    order = models.PositiveSmallIntegerField("ordre", default=0)
+    is_active = models.BooleanField("proposée", default=True)
+
+    class Meta:
+        verbose_name = "offre d'abonnement"
+        verbose_name_plural = "offres d'abonnement"
+        ordering = ["order", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    def perk_lines(self):
+        return [line.strip() for line in (self.perks or "").splitlines() if line.strip()]
+
+    def annual_due(self, remaining_percent):
+        ratio = max(10, min(100, int(remaining_percent or 100)))
+        if ratio >= 100:
+            return self.annual_price
+        return max(1, self.annual_price * ratio // 100)
+
+    def quarter_due(self):
+        """Tarif des 3 mois, enregistré dans le champ du tarif court."""
+        return max(1, int(self.monthly_price or 0))
+
+    def whatsapp_text(self, app_name, price, url="", per="an"):
+        link = f" {url}" if url else ""
+        return (
+            f"Bonjour, je souhaite l'offre {self.name} ({price} FCFA/{per}) "
+            f"pour référencer « {app_name} » sur Gaboma Hub.{link}"
+        )
 
 
 class BoostOffer(models.Model):
@@ -308,6 +368,7 @@ class Application(models.Model):
         REJECTED = "rejected", "À corriger"
         ARCHIVED = "archived", "Archivée"
     class Color(models.TextChoices):
+        WHITE = "white", "Blanc"
         SKY = "sage", "Bleu ciel"
         AZURE = "purple", "Bleu azur"
         BLUE = "blue", "Bleu profond"
@@ -325,12 +386,13 @@ class Application(models.Model):
     logo = models.ImageField("logo", upload_to=application_image_path, blank=True)
     banner = models.ImageField("bannière", upload_to=application_image_path, blank=True)
     website_url = models.URLField("adresse web", max_length=500, blank=True, validators=[validate_application_url])
-    color = models.CharField("couleur", max_length=12, choices=Color.choices, default=Color.SKY)
+    color = models.CharField("couleur", max_length=12, choices=Color.choices, default=Color.WHITE)
     icon = models.CharField("icône", max_length=15, choices=ICONS, default="custom")
     is_premium = models.BooleanField("sélection Premium", default=False, help_text="Affiche l'application dans La sélection Premium sur l'accueil.")
     submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="submissions", verbose_name="déposant")
     is_admin_added = models.BooleanField("ajout gratuit par l'administration", default=False, editable=False)
     fee_amount = models.PositiveIntegerField("tarif de soumission en FCFA", default=2000, editable=False)
+    plan_code = models.SlugField("offre choisie", max_length=20, blank=True)
     status = models.CharField("état", max_length=12, choices=Status.choices, default=Status.DRAFT)
     moderation_note = models.TextField("retour de modération", blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_applications", verbose_name="modérateur")
@@ -347,6 +409,44 @@ class Application(models.Model):
             models.Index(fields=["status", "category", "created_at"], name="hub_app_status_cat_created"),
         ]
     def __str__(self): return self.name
+
+    def subscription_badge(self, short=False):
+        labels = {
+            "decouverte": ("Découverte", "Découverte"),
+            "croissance": ("Croissance", "Croissance"),
+            "leader": ("Éditeur vérifié", "Vérifié"),
+        }
+        full, tiny = labels.get(self.plan_code or "", ("", ""))
+        return tiny if short else full
+
+    @property
+    def subscription_mark(self):
+        return self.subscription_badge(short=True)
+
+    def plan_inclusions(self):
+        return {
+            "decouverte": [
+                "1 application",
+                "Fiche standard : logo, description et lien",
+                "Classement habituel dans sa catégorie",
+                "Nombre de vues de la fiche",
+            ],
+            "croissance": [
+                "Jusqu'à 2 applications",
+                "Fiche enrichie : captures de démonstration",
+                "Présence dans Applications pour vous",
+                "Vues et clics vers l'application",
+                "1 partage sur les réseaux de Gaboma Hub",
+            ],
+            "leader": [
+                "Jusqu'à 5 applications",
+                "Badge Éditeur vérifié",
+                "Tête de liste dans sa catégorie et carrousel d'accueil",
+                "Statistiques détaillées et rapport trimestriel",
+                "Article, relais sur les réseaux et newsletter",
+            ],
+        }.get(self.plan_code or "", [])
+
     def get_absolute_url(self): return reverse("hub:detail", kwargs={"slug": self.slug})
     @property
     def initials(self): return self.name[:2].upper()
@@ -475,6 +575,7 @@ class Payment(models.Model):
     checkout_url = models.URLField(max_length=1000, blank=True)
     verified_at = models.DateTimeField("confirmation serveur", null=True, blank=True)
     valid_until = models.DateTimeField("valable jusqu'au", null=True, blank=True)
+    term_days = models.PositiveSmallIntegerField("durée couverte en jours", null=True, blank=True)
     verification_message = models.CharField("dernier contrôle", max_length=240, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -489,7 +590,7 @@ class Payment(models.Model):
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")
         if self.status == self.Status.SUCCESS and self.verified_at and not self.valid_until:
-            self.valid_until = self.verified_at + timedelta(days=SUBSCRIPTION_DAYS)
+            self.valid_until = self.verified_at + timedelta(days=self.term_days or SUBSCRIPTION_DAYS)
             if update_fields is not None:
                 kwargs["update_fields"] = set(update_fields) | {"valid_until"}
         super().save(*args, **kwargs)

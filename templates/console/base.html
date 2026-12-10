@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <title>{% block title %}Console{% endblock %} · Gaboma Hub</title>
   <link rel="icon" href="{% static 'hub/favicon.svg' %}">
-  <link rel="stylesheet" href="{% static 'hub/console.css' %}?v=20261209-htmx1">
+  <link rel="stylesheet" href="{% static 'hub/console.css' %}?v=20261211-offers1">
 </head>
 <body class="console {% block body_class %}{% endblock %}">
   <a class="skip" href="#contenu">Aller au contenu</a>
@@ -90,7 +90,7 @@
       <main id="contenu">
         <p class="order-status" data-hub-toast hidden></p>
         {% if messages %}
-        <ul class="flash" role="status">
+        <ul class="flash" id="flash" role="status">
           {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
         </ul>
         {% endif %}
@@ -135,17 +135,37 @@
   <div class="modal" id="confirm" hidden>
     <button class="scrim" type="button" data-close aria-label="Fermer"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <h2 id="confirm-title">Confirmer</h2>
-      <p id="confirm-copy"></p>
+      <div class="modal-head">
+        <div>
+          <h2 id="confirm-title">Confirmer</h2>
+          <p id="confirm-copy"></p>
+        </div>
+        <img class="modal-mascot" src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="168" height="224">
+      </div>
       <div class="row">
         <button type="button" class="act violet" data-close><span>Annuler</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></button>
         <button type="button" class="act peach" id="confirm-go"><span>Confirmer</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
       </div>
     </div>
   </div>
-  <div class="skeleton" aria-hidden="true"></div>
+  <div class="modal result" id="result" hidden>
+    <button class="scrim" type="button" data-result-close aria-label="Fermer"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="result-title">C'est enregistré</h2>
+          <p id="result-copy"></p>
+        </div>
+        <img class="modal-mascot" src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="168" height="224">
+      </div>
+      <div class="row">
+        <button type="button" class="act peach" data-result-close><span>Continuer</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+      </div>
+    </div>
+  </div>
+  <div class="skeleton" role="status" aria-live="polite" aria-label="Chargement"></div>
   <button class="sheet-scrim" type="button" data-close-sheet aria-label="Fermer"></button>
   <script src="{% static 'hub/htmx.min.js' %}?v=20261209-htmx1" defer></script>
-  <script src="{% static 'hub/console.js' %}?v=20261209-htmx1" defer></script>
+  <script src="{% static 'hub/console.js' %}?v=20261210-plans1" defer></script>
 </body>
 </html>

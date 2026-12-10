@@ -3,6 +3,14 @@
 {% block body_class %}sheet-white journey-flow {% endblock %}
 {% block content %}
 <section class="page-shell submit-journey" data-submit-steps data-journey-index="0">
+  <header class="journey-mast">
+    <a class="journey-x" href="{% url 'hub:dashboard' %}" aria-label="Fermer">{% ui_icon 'back' %}</a>
+    <h1>{% if editing %}Reprendre la fiche{% else %}C’est simple de publier{% endif %}<span class="brand-dot">.</span></h1>
+    <p>Trois étapes, puis la fiche est prête à partir.</p>
+    <svg class="journey-wave" viewBox="0 0 1440 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path fill="#ffd7ae" d="M0 0H1440V10C1260 10 1200 52 1040 52C900 52 860 6 720 14C560 24 480 58 340 42C200 26 140 4 40 14C16 18 8 8 0 8Z"/>
+    </svg>
+  </header>
   <header class="journey-top">
     <a class="journey-x" href="{% url 'hub:dashboard' %}" aria-label="Fermer">{% ui_icon 'back' %}</a>
     <a class="journey-exit" href="{% url 'hub:dashboard' %}">Quitter</a>
@@ -12,29 +20,34 @@
     {% csrf_token %}
     {{ form.non_field_errors }}
 
-    <fieldset data-step="0">
-      <h1>{% if editing %}Reprendre la fiche{% else %}C’est simple de publier{% endif %}<span class="brand-dot">.</span></h1>
+    <fieldset data-step="0" class="journey-intro">
       <ol class="journey-overview">
         <li>
           <div>
-            <strong>1. L’identité</strong>
+            <strong><em>1</em> L’identité</strong>
             <span>Le nom, la catégorie et qui présente l’application.</span>
           </div>
-          <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+          <span class="journey-bubble">
+            <img src="{% static 'hub/images/gaboma-hero-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+          </span>
         </li>
         <li>
           <div>
-            <strong>2. La présentation</strong>
+            <strong><em>2</em> La présentation</strong>
             <span>À quoi elle sert, et où la trouver.</span>
           </div>
-          <img src="{% static 'hub/images/gaboma-auth-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+          <span class="journey-bubble">
+            <img src="{% static 'hub/images/gaboma-auth-creator.jpg' %}?v=20261205-stay99" alt="" width="864" height="1152">
+          </span>
         </li>
         <li>
           <div>
-            <strong>3. Les visuels</strong>
+            <strong><em>3</em> Les visuels</strong>
             <span>Logo, bannière, puis l’envoi de la fiche.</span>
           </div>
-          <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261205-stay99" alt="" width="864" height="1152">
+          <span class="journey-bubble is-clear">
+            <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="864" height="1152">
+          </span>
         </li>
       </ol>
       <div class="journey-nav is-start">
@@ -102,16 +115,11 @@
         {% if field.name == 'logo' or field.name == 'banner' or field.name == 'showcase' %}
         <div class="journey-field">
           <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
-          <div class="journey-drop" data-upload="{% if field.name == 'logo' %}Ajouter une icône{% elif field.name == 'banner' %}Ajouter une bannière{% else %}Ajouter au moins deux images{% endif %}">
+          <label class="journey-drop" data-upload="{% if field.name == 'logo' %}Ajouter une icône{% elif field.name == 'banner' %}Ajouter une bannière{% else %}Ajouter au moins deux images{% endif %}">
             {{ field }}
-          </div>
+          </label>
           {{ field.errors }}
           {% if field.name == 'logo' and application.logo %}<img class="upload-preview logo-preview" src="{{ application.logo.url }}" alt="Logo actuel">{% elif field.name == 'banner' and application.banner %}<img class="upload-preview" src="{{ application.banner.url }}" alt="Bannière actuelle">{% endif %}
-        </div>
-        {% elif field.name == 'color' %}
-        <div class="journey-field">
-          <label for="{{ field.id_for_label }}">{% field_icon field.name %}<span>{{ field.label }}</span></label>
-          {{ field }}{{ field.errors }}
         </div>
         {% endif %}
       {% endfor %}

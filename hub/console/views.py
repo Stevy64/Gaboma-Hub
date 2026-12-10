@@ -14,8 +14,6 @@ from django.http import HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from urllib.parse import urlencode
-from datetime import timedelta
-
 from django.utils import timezone
 
 from hub.console.access import render_console, staff_console
@@ -57,6 +55,8 @@ from hub.console.forms import (
     PhotoForm,
     CategoryForm,
     FeeForm,
+    ListingPlanForm,
+    PioneerForm,
     FilterForm,
     SortForm,
     HubSettingsForm,
@@ -66,7 +66,7 @@ from hub.console.forms import (
 from hub.console.queries import (
     annotate_audience,
     application_queryset,
-    chart_line,
+    chart_figure,
     daily_counts,
     decorate_app,
     filter_applications,
@@ -78,7 +78,7 @@ from hub.console.queries import (
     user_queryset,
 )
 from hub.metrics import audience_chart
-from hub.models import Advertisement, Application, ApplicationPhoto, BoostOffer, CatalogueFilter, CatalogueSort, Category, HomeSection, HubAppearance, LoginEvent, Payment, SectionApp, SubmissionNotice, UserProfile
+from hub.models import Advertisement, Application, ApplicationPhoto, BoostOffer, CatalogueFilter, CatalogueSort, Category, HomeSection, HubAppearance, ListingPlan, LoginEvent, Payment, SectionApp, SubmissionNotice, UserProfile
 from hub.sections import live_filter, place, unique_slug, unplace
 
 
@@ -183,7 +183,7 @@ def dashboard(request):
     return render_console(request, "console/dashboard.html", "apercu", {
         "kpis": kpis(user),
         "chart_title": title,
-        "chart_line": chart_line(points),
+        "chart_svg": chart_figure(points),
         "chart_peak": max((point["value"] for point in points), default=0),
         "chart_start": points[0]["label"] if points else "",
         "chart_end": points[-1]["label"] if points else "",
@@ -507,21 +507,33 @@ def payments(request):
                 row.listing_mode = "paid"
                 row.free_until = None
                 row.save()
-                messages.success(request, "La publication est payante.")
+                messages.success(request, "Mode automatique : le créateur paie en ligne.")
             elif chosen == "free":
-                try:
-                    days = int(request.POST.get("days") or 0)
-                except ValueError:
-                    days = 0
-                if not 1 <= days <= 365:
-                    messages.error(request, "Indiquez une fenêtre entre 1 et 365 jours.")
-                else:
-                    row.listing_mode = "free"
-                    row.free_until = timezone.now() + timedelta(days=days)
-                    row.save()
-                    messages.success(request, f"Publication gratuite pendant {days} jours.")
+                row.listing_mode = "free"
+                row.free_until = None
+                row.save()
+                messages.success(request, "Mode manuel : le créateur est envoyé sur WhatsApp.")
             else:
-                messages.error(request, "Choisissez le mode payant ou le mode gratuit.")
+                messages.error(request, "Choisissez le mode automatique ou le mode manuel.")
+        elif action == "pioneer":
+            form = PioneerForm(request.POST)
+            row = HubAppearance.objects.first() or HubAppearance()
+            if form.is_valid():
+                row.pioneer_enabled = form.cleaned_data["pioneer_enabled"]
+                row.pioneer_slots = form.cleaned_data["pioneer_slots"]
+                row.pioneer_percent = form.cleaned_data["pioneer_percent"]
+                row.save()
+                messages.success(request, "Offre Pionniers enregistrée.")
+            else:
+                messages.error(request, "La réduction doit rester entre 0 et 90 %, et les places entre 0 et 100.")
+        elif action == "plan":
+            plan = get_object_or_404(ListingPlan, pk=request.POST.get("plan"))
+            form = ListingPlanForm(request.POST, instance=plan)
+            if form.is_valid():
+                form.save()
+                messages.success(request, f"Offre {form.instance.name} enregistrée.")
+            else:
+                messages.error(request, "L'offre n'a pas été enregistrée. Vérifiez les montants.")
         return redirect("console:payments")
     status = request.GET.get("status") or ""
     q = (request.GET.get("q") or "").strip()
@@ -538,8 +550,16 @@ def payments(request):
         "statuses": Payment.Status.choices,
         "fee_form": FeeForm(initial={"submission_fee": appearance.submission_fee}),
         "fee": appearance.submission_fee,
-        "listing_mode": "free" if appearance.publication_is_free() else "paid",
-        "free_until": appearance.free_until,
+        "listing_mode": appearance.listing_mode or "paid",
+        "plans": [
+            (plan, ListingPlanForm(instance=plan))
+            for plan in ListingPlan.objects.all()
+        ],
+        "pioneer_form": PioneerForm(initial={
+            "pioneer_enabled": appearance.pioneer_enabled,
+            "pioneer_slots": appearance.pioneer_slots,
+            "pioneer_percent": appearance.pioneer_percent,
+        }),
         "manual_form": ManualPayForm(),
         "total": qs.count(),
     })

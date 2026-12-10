@@ -17,7 +17,7 @@
       <p><strong>{{ offer.price }} FCFA</strong> · {{ offer.days }} jour{{ offer.days|pluralize }}</p>
       <form method="post">{% csrf_token %}
         <input type="hidden" name="offer" value="{{ offer.pk }}">
-        <button class="primary-button" type="submit">Payer {{ offer.price }} FCFA</button>
+        <button class="primary-button" type="submit"><span>Payer {{ offer.price }} FCFA</span>{% ui_icon "cash" %}</button>
       </form>
     </article>
     {% endfor %}

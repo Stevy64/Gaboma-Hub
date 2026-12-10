@@ -40,12 +40,13 @@
 <div class="table-wrap rows">
   <table>
     <caption class="sr">Liste des applications</caption>
-    <thead><tr><th>Application</th><th>État</th><th>Paiement</th><th>Audience</th><th>Abonnement</th><th>Déposant</th><th>Créée</th></tr></thead>
+    <thead><tr><th>Application</th><th>État</th><th>Offre</th><th>Paiement</th><th>Audience</th><th>Abonnement</th><th>Déposant</th><th>Créée</th></tr></thead>
     <tbody>
       {% for app in page %}
       <tr>
         <td data-label="Application"><a class="entity" href="{% url 'console:application' app.pk %}">{% include "hub/_icon.html" with app=app %}<span><strong>{{ app.name }}</strong><small>{{ app.category }}</small></span></a></td>
         <td data-label="État"><span class="tag tag-{{ app.status_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.status_icon %}</i>{{ app.get_status_display }}</span></td>
+        <td data-label="Offre">{% if app.subscription_badge %}<span class="tag plan-mark plan-mark-{{ app.plan_code }}">{{ app.subscription_badge }}</span>{% else %}—{% endif %}</td>
         <td data-label="Paiement"><span class="tag tag-{{ app.pay_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.pay_icon %}</i>{{ app.pay_label }}</span></td>
         <td data-label="Audience"><small><span class="num num-view">{{ app.view_count }}</span> consult. · <span class="num num-open">{{ app.open_count }}</span> ouvert. · <span class="num num-fav">{{ app.like_count }}</span> favoris · <span class="num num-review">{{ app.review_total }}</span> avis</small></td>
         <td data-label="Abonnement"><span class="tag tag-{{ app.cover_tone }}"><i aria-hidden="true">{% include "console/_icon.html" with name=app.cover_icon %}</i>{{ app.cover_label }}</span></td>

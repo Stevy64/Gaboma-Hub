@@ -51,6 +51,54 @@ def chart_line(points: list[Point]) -> str:
     return " ".join(coords)
 
 
+def chart_figure(points: list[Point]) -> str:
+    """Graphe avec les dates et les quantités en texte HTML, donc lisibles sur téléphone."""
+    from django.utils.html import escape
+    from django.utils.safestring import mark_safe
+
+    if not points:
+        return ""
+    width, height = 640, 160
+    peak = max(point["value"] for point in points) or 1
+    last = max(len(points) - 1, 1)
+    ticks = []
+    for value in (peak, peak / 2 if peak > 1 else None, 0):
+        if value is None:
+            continue
+        label = int(round(value))
+        if label not in ticks:
+            ticks.append(label)
+    y_html = "".join(f"<span>{label}</span>" for label in ticks)
+    lines = []
+    for label in ticks:
+        y = 1 + (1 - (label / peak)) * (height - 2)
+        lines.append(f'<line x1="0" y1="{y:.1f}" x2="{width}" y2="{y:.1f}" stroke="#e6dfd6" stroke-width="1"></line>')
+    coords = []
+    for index, point in enumerate(points):
+        x = index / last * width
+        y = 1 + (1 - (point["value"] / peak)) * (height - 2)
+        coords.append(f"{x:.1f},{y:.1f}")
+    marks = {0, last}
+    step = max(1, round(last / 4))
+    index = 0
+    while index < last:
+        marks.add(index)
+        index += step
+    x_html = "".join(f"<span>{escape(points[index]['label'])}</span>" for index in sorted(marks))
+    svg = (
+        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="Évolution sur 30 jours">'
+        + "".join(lines)
+        + f'<polyline fill="none" stroke="#163056" stroke-width="2.5" points="{" ".join(coords)}"></polyline>'
+        + "</svg>"
+    )
+    return mark_safe(
+        '<div class="metric-graph">'
+        f'<div class="metric-y" aria-hidden="true">{y_html}</div>'
+        f'<div class="metric-canvas">{svg}<div class="metric-x">{x_html}</div></div>'
+        "</div>"
+    )
+
+
 def annotate_audience(qs: QuerySet) -> QuerySet:
     """Consultations, ouvertures, favoris, avis et fin d'abonnement, sans requête par fiche."""
     return qs.annotate(

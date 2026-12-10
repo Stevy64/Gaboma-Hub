@@ -214,6 +214,7 @@ class CommunityTests(HubTestCase):
         self.assertTrue(app.logo.name.endswith(".webp"))
         self.assertTrue(app.banner.name.endswith(".webp"))
         self.assertEqual(app.photos.count(), 2)
+        self.assertEqual(app.color, "white")
         with app.logo.open("rb") as stream:
             self.assertEqual(Image.open(stream).format, "WEBP")
         form = ApplicationForm(instance=app)
@@ -418,6 +419,44 @@ class CatalogueTests(HubTestCase):
         self.assertContains(editor, "Toutes ses applications")
         self.assertContains(editor, self.app.name)
         self.client.force_login(self.user)
+    def test_console_color_choice_defaults_to_white(self):
+        self.assertEqual(self.app.color, "white")
+        self.client.force_login(self.admin)
+        url = reverse("console:application", args=[self.app.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Couleurs")
+        self.assertContains(page, 'name="use_color"')
+        self.assertContains(page, 'value="no"')
+        self.assertNotContains(page, ">Icône<")
+        self.assertContains(page, 'id="result"')
+        self.assertContains(page, 'class="skeleton"')
+        created = self.client.get(reverse("console:application_add"))
+        self.assertContains(created, "Couleurs")
+        self.assertNotContains(created, ">Icône<")
+        payload = {
+            "action": "update",
+            "name": self.app.name,
+            "category": self.category.pk,
+            "description": self.app.description,
+            "about": "",
+            "creator_name": "",
+            "creator_city": "",
+            "website_url": self.app.website_url,
+            "color": "sand",
+            "use_color": "no",
+        }
+        saved = self.client.post(url, payload)
+        self.assertEqual(saved.status_code, 302)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.color, "white")
+        payload["use_color"] = "yes"
+        colored = self.client.post(url, payload)
+        self.assertEqual(colored.status_code, 302)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.color, "sand")
+        follow = self.client.get(url)
+        self.assertContains(follow, "Fiche enregistrée.")
+        self.assertContains(follow, 'value="yes" required id="id_use_color_0" checked')
     def test_login_history_is_visible_to_staff(self):
         self.client.force_login(self.user)
         self.assertTrue(LoginEvent.objects.filter(user=self.user).exists())
@@ -660,21 +699,71 @@ class PaymentTests(HubTestCase):
         payment = Payment.objects.get()
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertFalse((payment.provider_transaction_id or "").startswith("DEV-"))
-    def test_free_window_confirms_without_singpay(self):
-        HubAppearance.objects.create(listing_mode="free", free_until=timezone.now() + timedelta(days=3))
+    def test_manual_mode_does_not_grant_a_free_payment(self):
+        HubAppearance.objects.create(listing_mode="free", whatsapp_number="077000000")
         self.client.force_login(self.user)
         with patch("hub.payments.services.singpay_service.init_payment") as init:
             response = self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"accept": "yes"})
         self.assertFalse(init.called)
         self.assertEqual(response.status_code, 302)
-        payment = Payment.objects.get()
-        self.assertEqual(payment.status, Payment.Status.SUCCESS)
-        self.assertTrue(payment.provider_transaction_id.startswith("FREE-"))
+        self.assertFalse(Payment.objects.exists())
+        page = self.client.get(reverse("hub:submission", args=[self.app.public_id]))
+        self.assertContains(page, "Découverte")
+        self.assertContains(page, "Croissance")
+        self.assertContains(page, "Leader")
+        self.assertContains(page, "Vous relirez la fiche avant de continuer.")
+        from .models import ListingPlan
+        plan = ListingPlan.objects.get(code="croissance")
+        chosen = self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"plan": plan.pk})
+        self.assertFalse(Payment.objects.exists())
+        self.assertIn("wa.me/24177000000", chosen["Location"])
+        from urllib.parse import quote
+        self.assertIn(quote(reverse("console:application", args=[self.app.pk])), chosen["Location"])
+        self.assertIn(quote("FCFA/an"), chosen["Location"])
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.plan_code, "croissance")
+        self.assertContains(page, "Offre 3 mois ou annuel")
     def test_forged_checkout_amount_ignored(self):
         self.client.force_login(self.user)
         with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test"})) as init:
             self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"amount": "1", "accept": "yes"})
         self.assertEqual(init.call_args.kwargs["amount"], 2000)
+    def test_checkout_charges_the_selected_plan(self):
+        from .models import ListingPlan
+        HubAppearance.objects.create(pioneer_enabled=False)
+        plan = ListingPlan.objects.get(code="decouverte")
+        self.client.force_login(self.user)
+        with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test"})) as init:
+            self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"accept": "yes", "plan": plan.pk, "billing": "year"})
+        self.assertEqual(init.call_args.kwargs["amount"], 10000)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.plan_code, "decouverte")
+        self.assertEqual(self.app.fee_amount, 10000)
+    def test_console_offers_are_editable(self):
+        from .models import ListingPlan
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:payments"))
+        self.assertContains(page, "Automatique")
+        self.assertContains(page, "Manuel")
+        self.assertContains(page, "modal-mascot")
+        plan = ListingPlan.objects.get(code="croissance")
+        response = self.client.post(reverse("console:payments"), {
+            "action": "plan",
+            "plan": plan.pk,
+            "name": "Croissance",
+            "pitch": plan.pitch,
+            "audience": plan.audience,
+            "annual_price": 26000,
+            "monthly_price": plan.monthly_price,
+            "app_limit": plan.app_limit,
+            "perks": plan.perks,
+            "badge": plan.badge,
+            "highlighted": "on",
+            "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        plan.refresh_from_db()
+        self.assertEqual(plan.annual_price, 26000)
     def test_pending_payment_freezes_edits(self):
         self.payment()
         self.client.force_login(self.user)
@@ -789,6 +878,8 @@ class ManagedShowcaseTests(HubTestCase):
         space = self.client.get(reverse("hub:dashboard"))
         self.assertContains(space, ">Booster<")
         self.assertContains(space, "data-spotlight-choose")
+        self.assertContains(space, "spotlight-pay-character")
+        self.assertContains(space, "data-pay-label")
         self.assertContains(space, "Visible dans Notre Sélection et dans En ce moment.")
         self.assertNotContains(space, "Mettre en avant")
 

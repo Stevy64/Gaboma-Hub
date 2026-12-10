@@ -31,7 +31,7 @@
 
   const armLoading = () => {
     window.clearTimeout(loadingTimer);
-    loadingTimer = window.setTimeout(() => body.classList.add("is-loading"), 220);
+    body.classList.add("is-loading");
   };
   const settle = () => {
     window.clearTimeout(loadingTimer);
@@ -53,6 +53,7 @@
     issueHtmx = event.detail.issueRequest;
     openDialog(form, text);
   });
+  document.body.addEventListener("htmx:beforeRequest", () => body.classList.add("is-loading"));
   document.body.addEventListener("htmx:afterRequest", (event) => {
     settle();
     const form = event.detail.elt;
@@ -61,13 +62,35 @@
     }
   });
   document.body.addEventListener("hubSheetClose", () => body.classList.remove("sheet-open"));
+
+  const result = document.getElementById("result");
+  const resultTitle = document.getElementById("result-title");
+  const resultCopy = document.getElementById("result-copy");
+  const closeResult = () => {
+    if (result) result.hidden = true;
+  };
+  const openResult = (text, ok) => {
+    if (!result || !text) return;
+    resultTitle.textContent = ok ? "C'est enregistré" : "Une erreur est survenue";
+    resultCopy.textContent = text;
+    result.classList.toggle("is-error", !ok);
+    result.hidden = false;
+    result.querySelector("[data-result-close].act, .act")?.focus();
+  };
+  result?.querySelectorAll("[data-result-close]").forEach((node) => node.addEventListener("click", closeResult));
+  const flash = document.getElementById("flash");
+  if (flash) {
+    const lines = [...flash.querySelectorAll("li")].map((item) => item.textContent.trim()).filter(Boolean);
+    const failed = [...flash.querySelectorAll("li")].some((item) => /\berror\b|\bwarning\b/.test(item.className));
+    if (lines.length) {
+      flash.hidden = true;
+      openResult(lines.join("\n"), !failed);
+    }
+  }
   document.body.addEventListener("hubToast", (event) => {
-    const status = document.querySelector("[data-hub-toast]");
-    if (!status) return;
     const detail = event.detail || {};
-    status.hidden = false;
-    status.textContent = detail.text || "";
-    status.classList.toggle("is-error", detail.ok === false);
+    const text = detail.text || "";
+    if (text) openResult(text, detail.ok !== false);
   });
 
   document.addEventListener("submit", (event) => {
@@ -101,6 +124,7 @@
   dialog?.querySelectorAll("[data-close]").forEach((node) => node.addEventListener("click", closeDialog));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      closeResult();
       closeDialog();
       document.querySelectorAll(".picker.open").forEach((picker) => {
         picker.classList.remove("open");
@@ -230,8 +254,13 @@
       list.appendChild(item);
     });
     sync();
-    face.addEventListener("click", () => (list.hidden ? open() : close()));
+    const colorLocked = () => picker.closest("[data-color-field]")?.classList.contains("is-locked");
+    face.addEventListener("click", () => {
+      if (colorLocked()) return;
+      list.hidden ? open() : close();
+    });
     face.addEventListener("keydown", (event) => {
+      if (colorLocked()) return;
       if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         open();
@@ -307,8 +336,65 @@
   };
 
   const armSelects = (root) => (root || document).querySelectorAll("select").forEach(enhanceSelect);
+  const armColorChoice = (root) => {
+    (root || document).querySelectorAll("[data-color-choice]").forEach((box) => {
+      if (box.dataset.ready) return;
+      box.dataset.ready = "1";
+      const field = box.querySelector("[data-color-field]");
+      const select = field && field.querySelector("select");
+      const radios = [...box.querySelectorAll('input[type="radio"]')];
+      let remembered = select ? select.value : "white";
+      const paint = (value) => {
+        if (!select) return;
+        const option = [...select.options].find((item) => item.value === value);
+        if (!option) return;
+        select.value = option.value;
+        const label = field.querySelector(".picker-face > span");
+        if (label) label.textContent = option.text;
+      };
+      const apply = () => {
+        const yes = radios.some((radio) => radio.checked && radio.value === "yes");
+        if (!field) return;
+        field.classList.toggle("is-locked", !yes);
+        const face = field.querySelector(".picker-face");
+        if (face) face.setAttribute("aria-disabled", yes ? "false" : "true");
+        if (!select) return;
+        if (!yes) {
+          if (select.value && select.value !== "white") remembered = select.value;
+          paint("white");
+          field.querySelector(".picker")?.classList.remove("open");
+        } else if (remembered && remembered !== "white") {
+          paint(remembered);
+        }
+      };
+      radios.forEach((radio) => radio.addEventListener("change", apply));
+      apply();
+    });
+  };
+  const armModes = (root) => {
+    (root || document).querySelectorAll("[data-listing-modes]").forEach((box) => {
+      if (box.dataset.ready) return;
+      box.dataset.ready = "1";
+      const radios = [...box.querySelectorAll('input[name="listing_mode"]')];
+      if (!radios.length) return;
+      const apply = () => {
+        const value = (radios.find((radio) => radio.checked) || {}).value || "paid";
+        document.querySelectorAll("[data-for-mode]").forEach((pane) => {
+          pane.classList.toggle("is-locked", pane.dataset.forMode !== value);
+        });
+      };
+      radios.forEach((radio) => radio.addEventListener("change", apply));
+      apply();
+    });
+  };
   armSelects(document);
-  document.body.addEventListener("htmx:afterSettle", (event) => armSelects(event.detail && event.detail.target ? event.detail.target : document));
+  armColorChoice(document);
+  armModes(document);
+  document.body.addEventListener("htmx:afterSettle", (event) => {
+    const scope = event.detail && event.detail.target ? event.detail.target : document;
+    armSelects(scope);
+    armColorChoice(scope);
+  });
   document.querySelectorAll(".drop").forEach((drop) => {
     const input = drop.querySelector('input[type="file"]');
     if (input) dressDrop(drop, input);

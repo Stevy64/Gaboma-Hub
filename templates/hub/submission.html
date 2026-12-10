@@ -74,25 +74,61 @@
 <p>Consultez le retour de l'administration puis corrigez votre fiche. Pour toute question sur un paiement, indiquez sa référence à l'administrateur.</p>
 <a class="secondary-button button-link" href="{% url 'hub:edit' application.public_id %}">{% ui_icon 'edit' %}Corriger la fiche</a>
 {% elif not paid and not application.is_admin_added %}
-<div class="track-bill">
-  <div><span>Abonnement</span><b>1 an</b></div>
-  <div><span>Paiement</span><b>Mobile</b></div>
-  <div class="is-total"><span>Total</span><b>{{ application.fee_amount|fcfa }}</b></div>
+<p class="track-note">{% if manual_mode %}Choisissez votre option.{% else %}Glissez, puis réglez en une fois.{% endif %}</p>
+<div class="plan-rail" data-plan-rail>
+<div class="plan-grid">
+  {% for plan in plans %}
+  <article class="plan-card{% if plan.highlighted %} is-featured{% endif %}{% if plan.blocked %} is-locked{% endif %}">
+    <figure class="plan-cast">
+      <img src="{% static plan.cast %}?v=20261207-mascot" alt="" width="640" height="480" decoding="async">
+      {% if plan.badge %}<span class="plan-badge">{{ plan.badge }}</span>{% endif %}
+    </figure>
+    <h3 class="plan-title">{% ui_icon plan.glyph %}<span>{{ plan.name }}</span></h3>
+    <div class="plan-term" data-plan-term>
+      <p>Offre 3 mois ou annuel</p>
+      <div class="plan-term-toggle is-quarter" role="group" aria-label="Durée de {{ plan.name }}">
+        <button type="button" class="is-on" data-bill="quarter" aria-pressed="true">3 mois</button>
+        <button type="button" data-bill="year" aria-pressed="false">annuel</button>
+      </div>
+    </div>
+    <p class="plan-price"><strong data-amount data-year-text="{{ plan.due|fcfa }}" data-quarter-text="{{ plan.quarter|fcfa }}">{{ plan.quarter|fcfa }}</strong> <span data-unit>/ 3 mois</span></p>
+    <ul>
+      <li>{% if plan.app_limit == 1 %}1 application{% else %}Jusqu'à {{ plan.app_limit }} applications{% endif %}</li>
+      {% for line in plan.highlights %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+    {% if plan.blocked %}
+    <p class="plan-lock">Plafond atteint : {{ owned_apps }} application{{ owned_apps|pluralize }} déjà sur ce compte.</p>
+    {% elif manual_mode %}
+    <form method="post" action="{% url 'hub:checkout' application.public_id %}">{% csrf_token %}
+      <input type="hidden" name="plan" value="{{ plan.pk }}">
+      <input type="hidden" name="billing" value="quarter">
+      <button class="primary-button" type="submit">{% ui_icon 'whatsapp' %}<span>Choisir</span></button>
+    </form>
+    {% if not plan.wa %}<p class="fine-print">WhatsApp n'est pas encore configuré. L'offre reste enregistrée.</p>{% endif %}
+    {% else %}
+    <form method="post" action="{% url 'hub:checkout' application.public_id %}">{% csrf_token %}
+      <input type="hidden" name="plan" value="{{ plan.pk }}">
+      <input type="hidden" name="billing" value="quarter">
+      <label class="consent"><input type="checkbox" name="accept" value="yes" required> Je confirme {{ plan.name }}.</label>
+      <button class="primary-button" type="submit">{% ui_icon 'cash' %}<span>Payer</span></button>
+    </form>
+    {% endif %}
+  </article>
+  {% empty %}
+  <form method="post" action="{% url 'hub:checkout' application.public_id %}">{% csrf_token %}
+    <label class="consent"><input type="checkbox" name="accept" value="yes" required> Je confirme le montant de l'abonnement.</label>
+    <button class="primary-button track-pay-btn" type="submit">{% ui_icon 'cash' %}<span>Continuer</span><strong>{{ application.fee_amount|fcfa }}</strong></button>
+  </form>
+  {% endfor %}
 </div>
-<p class="track-note">Vous relirez la fiche avant de la publier.</p>
-{% if publication_free %}
-<p class="track-note">La publication est offerte jusqu'au {{ free_until|date:"d/m/Y à H:i" }}. Aucun paiement n'est demandé.</p>
-<form method="post" action="{% url 'hub:checkout' application.public_id %}" class="payment-confirm-form">{% csrf_token %}
-<input type="hidden" name="accept" value="yes">
-<button class="primary-button track-pay-btn" type="submit">{% ui_icon 'check' %}<span>Publier gratuitement</span></button>
-</form>
-{% else %}
-<form method="post" action="{% url 'hub:checkout' application.public_id %}" class="payment-confirm-form">{% csrf_token %}
-<label class="consent"><input type="checkbox" name="accept" value="yes" required> Je confirme le montant de l'abonnement d'un an.</label>
-<button class="primary-button track-pay-btn" type="submit">{% ui_icon 'wallet' %}<span>Continuer</span><strong>{{ application.fee_amount|fcfa }}</strong></button>
-</form>
-{% if not singpay_ready %}<p class="fine-print">Le paiement sera disponible une fois les identifiants Paiement Mobile configurés par l'administrateur. Votre fiche est enregistrée.</p>{% endif %}
+{% if plans|length > 1 %}
+<div class="plan-dots">
+  {% for plan in plans %}<button type="button" class="plan-dot{% if plan.highlighted or not plans.0.highlighted and forloop.first %} is-on{% endif %}" aria-label="{{ plan.name }}"></button>{% endfor %}
+</div>
 {% endif %}
+</div>
+<p class="track-note">Vous relirez la fiche avant de continuer.</p>
+{% if not manual_mode and not singpay_ready %}<p class="fine-print">Le paiement sera disponible une fois les identifiants Paiement Mobile configurés par l'administrateur. Votre fiche est enregistrée.</p>{% endif %}
 {% endif %}
 </div>
 </article>
@@ -106,6 +142,71 @@
 </section>
 <script>
 (function () {
+  var rail = document.querySelector("[data-plan-rail]");
+  if (rail) {
+    rail.querySelectorAll("[data-plan-term]").forEach(function (box) {
+      var card = box.closest(".plan-card");
+      var amount = card.querySelector("[data-amount]");
+      var unit = card.querySelector("[data-unit]");
+      var input = card.querySelector("input[name=billing]");
+      var toggle = box.querySelector(".plan-term-toggle");
+      box.querySelectorAll("button").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var quarter = button.getAttribute("data-bill") === "quarter";
+          if (toggle) {
+            toggle.classList.toggle("is-quarter", quarter);
+            toggle.classList.toggle("is-year", !quarter);
+          }
+          box.querySelectorAll("button").forEach(function (other) {
+            other.classList.toggle("is-on", other === button);
+            other.setAttribute("aria-pressed", other === button ? "true" : "false");
+          });
+          amount.textContent = amount.getAttribute(quarter ? "data-quarter-text" : "data-year-text");
+          unit.textContent = quarter ? "/ 3 mois" : "/ an";
+          if (input) input.value = quarter ? "quarter" : "year";
+        });
+      });
+    });
+    var scroller = rail.querySelector(".plan-grid");
+    var cards = Array.prototype.slice.call(scroller.querySelectorAll(".plan-card"));
+    var dots = Array.prototype.slice.call(rail.querySelectorAll(".plan-dot"));
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var narrow = window.matchMedia("(max-width: 1099px)").matches;
+    function nearest() {
+      var edge = scroller.getBoundingClientRect().left + 24;
+      var best = 0;
+      var dist = Infinity;
+      cards.forEach(function (card, i) {
+        var delta = Math.abs(card.getBoundingClientRect().left - edge);
+        if (delta < dist) { dist = delta; best = i; }
+      });
+      cards.forEach(function (card, i) { card.classList.toggle("is-current", i === best); });
+      dots.forEach(function (dot, i) {
+        var on = i === best;
+        dot.classList.toggle("is-on", on);
+        if (on) dot.setAttribute("aria-current", "true");
+        else dot.removeAttribute("aria-current");
+      });
+    }
+    function align(card, smooth) {
+      var delta = card.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+      scroller.scrollTo({left: scroller.scrollLeft + delta - 16, behavior: smooth && !reduceMotion ? "smooth" : "auto"});
+    }
+    if (cards.length > 1 && narrow) {
+      scroller.addEventListener("scroll", nearest, {passive: true});
+      dots.forEach(function (dot, i) {
+        dot.addEventListener("click", function () { align(cards[i], true); });
+      });
+      cards.forEach(function (card) {
+        card.addEventListener("click", function (event) {
+          if (event.target.closest("a, button, input, label, form")) return;
+          align(card, true);
+        });
+      });
+      align(scroller.querySelector(".plan-card.is-featured") || cards[0], false);
+      nearest();
+    }
+  }
   var steps = document.querySelector("ol.track-steps");
   if (steps) {
     var paint = function () { steps.classList.toggle("is-compact", window.scrollY > 12); };

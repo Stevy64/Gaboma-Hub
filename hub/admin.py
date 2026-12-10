@@ -327,7 +327,7 @@ class ApplicationAdmin(admin.ModelAdmin):
     readonly_fields = ["public_id", "is_admin_added", "fee_amount", "reviewed_by", "reviewed_at", "created_at", "updated_at", "payment_confirmed", "logo_preview"]
     fieldsets = [
         ("Identité & catégorie", {"description": "Le nom, la catégorie et le résumé que verront les visiteurs.", "fields": [("name", "slug"), ("category", "status"), "description", "about"]}),
-        ("Visuels & liens", {"description": "Ajoutez ou remplacez le logo et la bannière. Le logo est aussi demandé lors d'une soumission publique.", "fields": [("logo", "logo_preview"), "banner", "website_url", ("color", "icon"), "is_premium"]}),
+        ("Visuels & liens", {"description": "Ajoutez ou remplacez le logo et la bannière. Le logo est aussi demandé lors d'une soumission publique.", "fields": [("logo", "logo_preview"), "banner", "website_url", "color", "is_premium"]}),
         ("Créateur & modération", {"description": "Qui porte le projet, et le message à lui laisser.", "fields": [("creator_name", "creator_city"), "submitted_by", "moderation_note"]}),
         ("Suivi & paiement", {"description": "Ces informations se remplissent toutes seules.", "fields": [("is_admin_added", "payment_confirmed", "fee_amount"), ("reviewed_by", "reviewed_at"), ("created_at", "updated_at"), "public_id"]}),
     ]

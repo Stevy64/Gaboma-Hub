@@ -19,9 +19,9 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
 from .metrics import audience_chart, bump_daily
-from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
-from .payments.services import PaymentUnavailable, checkout_url_is_safe, grant_free_publication, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
-from .ranking import for_you_order, ranked_ids
+from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
+from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
+from .ranking import for_you_order, plan_rank, ranked_ids
 from .sections import curated_ids
 from .seo import page_metadata
 from .visitors import visitor_stats, set_visitor_cookie
@@ -62,7 +62,7 @@ def requested_page(request):
         number = 1
     return max(1, number)
 
-def catalogue_window(apps, request, sort):
+def catalogue_window(apps, request, sort, boost_leaders=False):
     """Une page du répertoire, sans noter toute la table."""
     number = requested_page(request)
     start = (number - 1) * CATALOGUE_PAGE_SIZE
@@ -86,7 +86,11 @@ def catalogue_window(apps, request, sort):
         ordered = for_you_order(with_card_stats(apps))
         window = list(ordered[start:stop])
         return window[:CATALOGUE_PAGE_SIZE], len(window) > CATALOGUE_PAGE_SIZE, number
-    ids = list(apps.order_by("-created_at", "pk").values_list("pk", flat=True)[start:stop])
+    if boost_leaders:
+        apps = apps.annotate(plan_rank=plan_rank(leaders_only=True))
+        ids = list(apps.order_by("-plan_rank", "-created_at", "pk").values_list("pk", flat=True)[start:stop])
+    else:
+        ids = list(apps.order_by("-created_at", "pk").values_list("pk", flat=True)[start:stop])
     has_next = len(ids) > CATALOGUE_PAGE_SIZE
     ids = ids[:CATALOGUE_PAGE_SIZE]
     rows = with_card_stats(published_apps().filter(pk__in=ids)) if ids else []
@@ -228,7 +232,7 @@ def home(request):
         params = request.GET.copy()
         params["affichage"] = mode
         layout_urls[mode] = f"?{params.urlencode()}#applications"
-    applications, has_next, number = catalogue_window(apps, request, sort)
+    applications, has_next, number = catalogue_window(apps, request, sort, boost_leaders=bool(category))
     catalogue_page = CataloguePage(number, has_next)
     next_number = catalogue_page.next_page_number() if has_next else None
     flow = home_flow() if browsing else []
@@ -275,8 +279,8 @@ def section_more(request, slug):
 
 @require_GET
 def catalogue(request):
-    apps, _query, _category, _favorites_only, sort = catalogue_filters(request, published_apps())
-    applications, has_next, number = catalogue_window(apps, request, sort)
+    apps, _query, category, _favorites_only, sort = catalogue_filters(request, published_apps())
+    applications, has_next, number = catalogue_window(apps, request, sort, boost_leaders=bool(category))
     next_number = number + 1 if has_next else None
     return render(request, "hub/_catalogue_page.html", {
         "applications": applications, "favorite_ids": favorite_ids_for(request.user, applications),
@@ -397,6 +401,38 @@ class HubLoginView(LoginView):
         context["login_form"], context["signup_form"] = prepare_auth_forms(context["form"], SignupForm())
         return context
 
+def offer_quote(plan, appearance, billing):
+    """Tarif affiché : l'année, ou le tarif de 3 mois."""
+    if billing in {"quarter", "3mois"}:
+        return plan.quarter_due(), 90, "3 mois"
+    return plan.annual_price, 365, "an"
+
+def _app_link(app):
+    """Lien cliquable dans WhatsApp : la fiche publique si elle est en ligne, sinon la fiche admin."""
+    from django.conf import settings
+    from django.urls import reverse
+    path = app.get_absolute_url() if app.status == Application.Status.PUBLISHED else reverse("console:application", args=[app.pk])
+    return f"{settings.PUBLIC_BASE_URL}{path}"
+
+def quarterly_report(application):
+    """Totaux du trimestre en cours, à partir des compteurs déjà enregistrés."""
+    from datetime import date
+
+    from hub.models import AppDailyStat
+
+    today = timezone.localdate()
+    start = date(today.year, ((today.month - 1) // 3) * 3 + 1, 1)
+    totals = AppDailyStat.objects.filter(application=application, day__gte=start, day__lte=today).aggregate(
+        views=Sum("views"), opens=Sum("opens"), favorites=Sum("favorites"), reviews=Sum("reviews"),
+    )
+    return {
+        "label": f"T{(today.month - 1) // 3 + 1} {today.year}",
+        "views": totals["views"] or 0,
+        "opens": totals["opens"] or 0,
+        "favorites": totals["favorites"] or 0,
+        "reviews": totals["reviews"] or 0,
+    }
+
 def signup(request):
     if request.user.is_authenticated: return redirect("hub:dashboard")
     form = SignupForm(request.POST or None)
@@ -462,6 +498,7 @@ def dashboard(request):
         if audience_app is not None:
             audience_app.rating_avg = audience_app.reviews.filter(is_visible=True).aggregate(avg=Avg("rating"))["avg"]
             audience_app.recent_payments = list(audience_app.payments.order_by("-created_at")[:8])
+            audience_app.quarter_report = quarterly_report(audience_app) if audience_app.plan_code == "leader" else None
             metric_chart = audience_chart([audience_app.pk], {
                 "views": audience_app.view_count,
                 "opens": audience_app.open_count,
@@ -499,6 +536,7 @@ def submit_application(request):
     if request.method == "POST" and form.is_valid():
         app = form.save(commit=False)
         app.submitted_by = request.user
+        app.color = Application.Color.WHITE
         app.fee_amount = HubAppearance.current().submission_fee
         app.slug = f"{slugify(app.name)[:65] or 'application'}-{uuid.uuid4().hex[:10]}"
         app.status = Application.Status.DRAFT
@@ -514,11 +552,45 @@ def submit_application(request):
 def submission(request, public_id):
     app = get_object_or_404(Application.objects.select_related("category"), public_id=public_id, submitted_by=request.user)
     appearance = HubAppearance.current()
+    owned = Application.objects.filter(submitted_by=request.user).exclude(
+        status=Application.Status.ARCHIVED,
+    ).exclude(pk=app.pk).count()
+    ratio = appearance.pioneer_remaining_percent()
+    casts = {
+        "decouverte": "hub/images/gaboma-hero-creator.jpg",
+        "croissance": "hub/images/gaboma-auth-creator.jpg",
+        "leader": "hub/images/gaboma-welcome-creator.png",
+    }
+    fallback = (
+        "hub/images/gaboma-hero-creator.jpg",
+        "hub/images/gaboma-auth-creator.jpg",
+        "hub/images/gaboma-welcome-creator.png",
+    )
+    plans = []
+    for plan in ListingPlan.objects.filter(is_active=True):
+        plan.due = plan.annual_price
+        plan.quarter = plan.quarter_due()
+        plan.glyph = {"decouverte": "compass", "croissance": "rocket", "leader": "shield"}.get(plan.code, "sparkles")
+        plan.monthly_hint = max(1, plan.due // 12)
+        plan.pioneer = ratio < 100
+        plan.wa = appearance.whatsapp_href(plan.whatsapp_text(app.name, plan.due)) if appearance.is_manual() else ""
+        plan.blocked = owned >= plan.app_limit
+        highlights = []
+        for line in plan.perk_lines():
+            if "application" in line.lower() and len(line) < 42:
+                continue
+            highlights.append(line)
+            if len(highlights) == 2:
+                break
+        plan.highlights = highlights
+        plan.cast = casts.get(plan.code) or fallback[len(plans) % 3]
+        plans.append(plan)
     return render(request, "hub/submission.html", {
         "application": app, "payments": app.payments.all(), "paid": app.paid,
         "singpay_ready": singpay_service.is_configured,
-        "publication_free": appearance.publication_is_free(),
-        "free_until": appearance.free_until,
+        "manual_mode": appearance.is_manual(),
+        "plans": plans,
+        "owned_apps": owned,
     })
 
 @login_required
@@ -559,19 +631,47 @@ def edit_submission(request, public_id):
 @require_POST
 def checkout(request, public_id):
     app = get_object_or_404(Application, public_id=public_id, submitted_by=request.user)
-    if request.POST.get("accept") != "yes":
-        messages.error(request, f"Confirmez le montant de {app.fee_amount} FCFA avant de continuer vers Paiement Mobile.")
-        return redirect("hub:submission", public_id=app.public_id)
-    if HubAppearance.current().publication_is_free():
-        try:
-            grant_free_publication(app, request.user)
-        except (PaymentUnavailable, ValidationError):
-            messages.error(request, "La publication gratuite n'est pas disponible.")
+    appearance = HubAppearance.current()
+    if appearance.is_manual():
+        plan = ListingPlan.objects.filter(pk=request.POST.get("plan"), is_active=True).first()
+        if plan is None:
+            messages.error(request, "En mode manuel, choisissez une offre pour écrire sur WhatsApp.")
             return redirect("hub:submission", public_id=app.public_id)
-        messages.success(request, "Publication offerte. Relisez la fiche puis confirmez-la.")
+        owned = Application.objects.filter(submitted_by=request.user).exclude(
+            status=Application.Status.ARCHIVED,
+        ).exclude(pk=app.pk).count()
+        if owned >= plan.app_limit:
+            messages.error(request, f"L'offre {plan.name} couvre {plan.app_limit} application{'s' if plan.app_limit > 1 else ''}. Choisissez une offre supérieure.")
+            return redirect("hub:submission", public_id=app.public_id)
+        amount, _term_days, per = offer_quote(plan, appearance, request.POST.get("billing"))
+        if app.fee_amount != amount or app.plan_code != plan.code:
+            app.fee_amount = amount
+            app.plan_code = plan.code
+            app.save(update_fields=["fee_amount", "plan_code", "updated_at"])
+        href = appearance.whatsapp_href(plan.whatsapp_text(app.name, amount, _app_link(app), per))
+        if href:
+            return redirect(href)
+        messages.success(request, f"Offre {plan.name} enregistrée. Le numéro WhatsApp n'est pas encore configuré.")
         return redirect("hub:submission", public_id=app.public_id)
+    if request.POST.get("accept") != "yes":
+        messages.error(request, "Confirmez l'offre avant de continuer vers Paiement Mobile.")
+        return redirect("hub:submission", public_id=app.public_id)
+    plan = ListingPlan.objects.filter(pk=request.POST.get("plan"), is_active=True).first()
+    term_days = None
+    if plan:
+        owned = Application.objects.filter(submitted_by=request.user).exclude(
+            status=Application.Status.ARCHIVED,
+        ).exclude(pk=app.pk).count()
+        if owned >= plan.app_limit:
+            messages.error(request, f"L'offre {plan.name} couvre {plan.app_limit} application{'s' if plan.app_limit > 1 else ''}. Choisissez une offre supérieure.")
+            return redirect("hub:submission", public_id=app.public_id)
+        amount, term_days, _per = offer_quote(plan, appearance, request.POST.get("billing"))
+        if app.fee_amount != amount or app.plan_code != plan.code:
+            app.fee_amount = amount
+            app.plan_code = plan.code
+            app.save(update_fields=["fee_amount", "plan_code", "updated_at"])
     try:
-        payment = start_checkout(app, request.user)
+        payment = start_checkout(app, request.user, term_days=term_days)
     except PaymentUnavailable as exc:
         return render(request, "hub/payment_unavailable.html", {"application": app, "reason": str(exc)}, status=503)
     except (ValidationError, IntegrityError):
@@ -620,7 +720,12 @@ def boost_return(request, public_id):
 @require_GET
 def payment_return(request, public_id):
     payment = get_object_or_404(Payment.objects.select_related("application"), public_id=public_id, user=request.user)
-    return render(request, "hub/payment_return.html", {"payment": payment})
+    appearance = HubAppearance.current()
+    assistance_href = appearance.whatsapp_href(
+        f"Bonjour, je souhaite une assistance pour le paiement {payment.reference} "
+        f"de « {payment.application.name} » sur Gaboma Hub."
+    )
+    return render(request, "hub/payment_return.html", {"payment": payment, "assistance_href": assistance_href})
 
 @login_required
 @require_POST

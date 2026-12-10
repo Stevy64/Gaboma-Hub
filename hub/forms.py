@@ -70,7 +70,7 @@ class ProfilePhotoForm(forms.ModelForm):
         model = UserProfile
         fields = ["photo"]
 
-class MultipleImageInput(forms.ClearableFileInput):
+class MultipleImageInput(forms.FileInput):
     allow_multiple_selected = True
 
 
@@ -95,7 +95,7 @@ class ApplicationForm(ApplicationImagesMixin, forms.ModelForm):
     confirmation = forms.BooleanField(label="Je suis autorisé à présenter cette application, la fiche est exacte, et j'accepte les conditions d'utilisation.")
     class Meta:
         model = Application
-        fields = ["name", "category", "creator_name", "creator_city", "description", "about", "website_url", "logo", "banner", "color"]
+        fields = ["name", "category", "creator_name", "creator_city", "description", "about", "website_url", "logo", "banner"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3}),
                    "website_url": forms.URLInput(attrs={"placeholder": "https://", "inputmode": "url", "autocapitalize": "off", "spellcheck": "false"})}
     def clean_website_url(self):

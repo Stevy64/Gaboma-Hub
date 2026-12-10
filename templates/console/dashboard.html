@@ -24,11 +24,7 @@
 <section class="panel">
   <div class="panel-head"><h2>{% include "console/_icon.html" with name="chart" %}{{ chart_title }}</h2><span>30 jours</span></div>
   {% if chart_peak %}
-  <svg class="chart" viewBox="0 0 640 160" role="img" aria-label="{{ chart_title }} sur 30 jours">
-    <line x1="0" y1="140" x2="640" y2="140" stroke="#e6e6e6" stroke-width="1"></line>
-    <polyline fill="none" stroke="#163056" stroke-width="2.5" points="{{ chart_line }}"></polyline>
-  </svg>
-  <p class="axis"><span>{{ chart_start }}</span><span>pic {{ chart_peak }}</span><span>{{ chart_end }}</span></p>
+  {{ chart_svg }}
   {% else %}
   <p class="empty">Aucune activité sur les 30 derniers jours.</p>
   {% endif %}

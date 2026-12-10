@@ -1,27 +1,43 @@
-{% extends 'base.html' %}{% load hub_tags %}
+{% extends 'base.html' %}{% load static hub_tags %}
 {% block title %}Suivi du paiement · Gaboma Hub{% endblock %}
+{% block body_class %}submission-track{% endblock %}
 {% block content %}
 <section class="page-shell narrow">
-<a class="back-link" href="{% url 'hub:submission' payment.application.public_id %}">{% ui_icon 'back' %} Suivi de ma fiche</a>
+<header class="track-top">
+  <a class="track-back" href="{% url 'hub:submission' payment.application.public_id %}" aria-label="Suivi de ma fiche">{% ui_icon 'back' %}</a>
+  <div class="track-top-copy">
+    <p>{% if payment.application.status == "published" %}Terminé{% elif payment.status == "success" %}Étape 3 sur 3{% else %}Étape 2 sur 3{% endif %}</p>
+    <h1>{% if payment.status == "success" %}Paiement confirmé{% elif payment.status == "failed" or payment.status == "cancelled" %}Paiement interrompu{% else %}Paiement{% endif %}</h1>
+  </div>
+</header>
 {% include "hub/_submission_steps.html" with application=payment.application %}
-<p class="eyebrow">PAIEMENT MOBILE</p>
-<h1>{{ payment.get_status_display }}</h1>
-<article class="surface">
-<div class="payment-total">{{ payment.amount|fcfa }}</div>
-<p>Soumission de <strong>{{ payment.application.name }}</strong></p>
-<p class="reference">{{ payment.reference }}</p>
-{% if payment.status == 'success' %}
-<p class="notice success">Le paiement a été confirmé directement auprès de Paiement Mobile. Retrouvez l'état de modération dans le suivi de votre fiche.</p>
-{% elif payment.status == 'failed' or payment.status == 'cancelled' %}
-<p class="notice">Ce paiement n'a pas abouti. Vous pouvez reprendre depuis le suivi de votre fiche.</p>
-{% else %}
-<p class="notice">Votre retour sur cette page ne prouve pas que le paiement a abouti. Vérifiez son état auprès de Paiement Mobile ; ne lancez pas un second paiement pendant cette confirmation.</p>
-<form method="post" action="{% url 'hub:check-payment' payment.public_id %}">{% csrf_token %}
-<button class="primary-button" type="submit">{% ui_icon 'refresh' %}Vérifier mon paiement</button>
-</form>
-{% endif %}
-{% if payment.verification_message %}<p class="fine-print">{{ payment.verification_message|payment_label }}</p>{% endif %}
-<a class="text-button" href="{% url 'hub:submission' payment.application.public_id %}">Revenir à ma soumission →</a>
+<article class="track-sheet">
+  <div class="track-body pay-return">
+    <div class="track-product">
+      {% if payment.application.logo %}<img src="{{ payment.application.logo.url }}" alt="">{% endif %}
+      <div>
+        <h2>{{ payment.application.name }}</h2>
+        <span class="status status-{{ payment.status }}">{{ payment.get_status_display }}</span>
+      </div>
+    </div>
+    <p class="lead">Paiement Mobile</p>
+    <dl class="track-bill">
+      <div class="is-total"><span>Montant</span><b>{{ payment.amount|fcfa }}</b></div>
+      <div><span>Référence</span><b>{{ payment.reference }}</b></div>
+    </dl>
+    {% if payment.status == 'success' %}
+    <p class="notice success">Le paiement a été confirmé directement auprès de Paiement Mobile. Retrouvez l'état de modération dans le suivi de votre fiche.</p>
+    {% elif payment.status == 'failed' or payment.status == 'cancelled' %}
+    <p class="notice">Ce paiement n'a pas abouti. Vous pouvez reprendre depuis le suivi de votre fiche.</p>
+    {% else %}
+    <p class="notice">Votre retour sur cette page ne prouve pas que le paiement a abouti. Vérifiez son état auprès de Paiement Mobile ; ne lancez pas un second paiement pendant cette confirmation.</p>
+    {% if assistance_href %}
+    <a class="primary-button button-link" href="{{ assistance_href }}" target="_blank" rel="noopener">{% ui_icon 'whatsapp' %}Demander assistance</a>
+    {% endif %}
+    {% endif %}
+    {% if payment.verification_message %}<p class="fine-print">{{ payment.verification_message|payment_label }}</p>{% endif %}
+    <a class="text-button" href="{% url 'hub:submission' payment.application.public_id %}">Revenir à ma soumission</a>
+  </div>
 </article>
 </section>
 {% endblock %}
