@@ -8,7 +8,7 @@
     <p class="lead">Fiche offerte par l'administration. Aucun paiement n'est demandé. Vous pouvez la publier maintenant ou la laisser en brouillon.</p>
   </div>
 </header>
-<form class="stack panel editor-form" method="post" enctype="multipart/form-data">
+<form class="stack panel editor-form" method="post" enctype="multipart/form-data" data-danger="Créer cette fiche avec les informations saisies ?">
   {% csrf_token %}
   <h2>Identité</h2>
   {% include "console/_errors.html" %}
@@ -51,6 +51,10 @@
   <span class="field-label">Bannière</span>
   <label class="drop">{{ form.banner }}</label>
   {{ form.banner.errors }}
+  <span class="field-label">{{ form.showcase.label }}</span>
+  <label class="drop">{{ form.showcase }}</label>
+  <p class="lead">{{ form.showcase.help_text }}</p>
+  {{ form.showcase.errors }}
   <label class="switch">{{ form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Sélection Premium</span></label>
   <h2>Publication</h2>
   <label for="{{ form.status.id_for_label }}">État</label>{{ form.status }}

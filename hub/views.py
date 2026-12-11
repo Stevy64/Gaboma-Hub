@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
 from .metrics import audience_chart, bump_daily
-from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, UserProfile
+from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SubmissionNotice, UserProfile
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
 from .ranking import for_you_order, plan_rank, ranked_ids
 from .sections import curated_ids
@@ -610,20 +610,28 @@ def confirm_submission(request, public_id):
 
 @login_required
 def edit_submission(request, public_id):
-    app = get_object_or_404(Application, public_id=public_id, submitted_by=request.user, status__in=[Application.Status.DRAFT, Application.Status.REJECTED])
-    if app.payments.filter(status=Payment.Status.PENDING).exists():
-        messages.info(request, "Terminez la vérification du paiement avant de modifier cette fiche.")
-        return redirect("hub:submission", public_id=app.public_id)
+    app = get_object_or_404(
+        Application.objects.exclude(status=Application.Status.ARCHIVED),
+        public_id=public_id, submitted_by=request.user, is_admin_added=False,
+    )
+    was_published = app.status == Application.Status.PUBLISHED
     form = ApplicationForm(request.POST or None, request.FILES or None, instance=app)
     if request.method == "POST" and form.is_valid():
         app = form.save(commit=False)
-        app.status = Application.Status.DRAFT
+        if was_published:
+            app.status = Application.Status.REVIEW
+        elif app.status == Application.Status.REJECTED:
+            app.status = Application.Status.DRAFT
         app.moderation_note = ""
         app.save()
         start = app.photos.count()
         for offset, upload in enumerate(form.cleaned_data.get("showcase") or []):
             ApplicationPhoto.objects.create(application=app, image=upload, order=start + offset)
-        messages.success(request, "Fiche mise à jour. Relisez-la puis confirmez la publication." if app.paid else "Fiche mise à jour.")
+        if was_published:
+            SubmissionNotice.objects.create(application=app)
+            messages.success(request, "Modifications envoyées. L'équipe Gaboma Hub les valide avant la remise en ligne.")
+        else:
+            messages.success(request, "Fiche mise à jour. Relisez-la puis confirmez la publication." if app.paid else "Fiche mise à jour.")
         return redirect("hub:submission", public_id=app.public_id)
     return render(request, "hub/submit.html", {"form": form, "editing": True, "application": app, "submission_fee": app.fee_amount})
 

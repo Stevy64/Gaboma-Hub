@@ -764,10 +764,17 @@ class PaymentTests(HubTestCase):
         self.assertEqual(response.status_code, 302)
         plan.refresh_from_db()
         self.assertEqual(plan.annual_price, 26000)
-    def test_pending_payment_freezes_edits(self):
+    def test_pending_payment_still_allows_edits(self):
         self.payment()
         self.client.force_login(self.user)
-        self.assertEqual(self.client.get(reverse("hub:edit", args=[self.app.public_id])).status_code, 302)
+        self.assertEqual(self.client.get(reverse("hub:edit", args=[self.app.public_id])).status_code, 200)
+    def test_published_edit_waits_for_team_review(self):
+        self.app.status = Application.Status.REVIEW
+        self.app.save(update_fields=["status"])
+        with self.assertRaises(ValidationError):
+            self.app.publish_by_creator()
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("hub:edit", args=[self.app.public_id])).status_code, 200)
     def test_signed_webhook_still_requires_api_check(self):
         payment = self.payment()
         payload = {"reference": "REF-HUB-TEST-REFERENCE", "status": "success", "amount": 2000}

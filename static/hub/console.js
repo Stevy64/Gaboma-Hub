@@ -305,7 +305,9 @@
     text.className = "drop-copy";
     text.innerHTML = video
       ? "<strong>Déposer une vidéo</strong><small>MP4 ou WebM · 20 Mo</small>"
-      : "<strong>Déposer une image</strong><small>JPG, PNG ou WebP · 5 Mo</small>";
+      : input.multiple
+        ? "<strong>Déposer des images</strong><small>JPG, PNG ou WebP · 5 Mo chacune</small>"
+        : "<strong>Déposer une image</strong><small>JPG, PNG ou WebP · 5 Mo</small>";
     drop.append(preview, text);
     const show = (url, label) => {
       if (url && !video) preview.style.backgroundImage = `url("${url.replace(/"/g, "")}")`;
@@ -316,7 +318,8 @@
     input.addEventListener("change", () => {
       const file = input.files && input.files[0];
       if (!file) return;
-      if (!video && file.type.startsWith("image/")) show(URL.createObjectURL(file), file.name);
+      const label = input.files.length > 1 ? `${input.files.length} images choisies` : file.name;
+      if (!video && file.type.startsWith("image/")) show(URL.createObjectURL(file), label);
       else text.querySelector("strong").textContent = file.name;
     });
     ["dragenter", "dragover"].forEach((name) => drop.addEventListener(name, (event) => {

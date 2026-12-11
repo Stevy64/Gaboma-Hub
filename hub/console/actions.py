@@ -92,6 +92,8 @@ def create_application(user, form) -> Application:
         app.moderation_note = ""
     app.full_clean()
     app.save()
+    for order, upload in enumerate(form.cleaned_data.get("showcase") or []):
+        ApplicationPhoto.objects.create(application=app, image=upload, order=order)
     record(user, app, ADDITION, "Application offerte créée depuis la console.")
     return app
 

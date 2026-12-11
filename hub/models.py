@@ -492,7 +492,9 @@ class Application(models.Model):
             raise ValidationError("Une fiche archivée ne peut pas être publiée depuis cet espace.")
         if self.status == self.Status.PUBLISHED:
             raise ValidationError("Cette application est déjà publiée.")
-        if self.status not in (self.Status.DRAFT, self.Status.REJECTED, self.Status.REVIEW):
+        if self.status == self.Status.REVIEW:
+            raise ValidationError("Vos modifications sont en cours de validation par l'équipe Gaboma Hub.")
+        if self.status not in (self.Status.DRAFT, self.Status.REJECTED):
             raise ValidationError("Cette fiche ne peut pas être confirmée.")
         if not self.paid:
             raise ValidationError("Confirmez d'abord le paiement de l'abonnement.")

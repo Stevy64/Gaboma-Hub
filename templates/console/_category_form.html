@@ -1,4 +1,4 @@
-<form id="nouvelle" class="stack panel sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:categories' %}" hx-post="{% url 'console:categories' %}" hx-target="#category-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1">
+<form id="nouvelle" class="stack panel sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:categories' %}" hx-post="{% url 'console:categories' %}" hx-target="#category-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1" data-danger="{% if editing %}Enregistrer les modifications de {{ editing.name }} ?{% else %}Ajouter cette catégorie ?{% endif %}">
   {% csrf_token %}
   <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
   <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">

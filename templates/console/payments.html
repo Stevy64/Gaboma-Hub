@@ -10,7 +10,7 @@
     <h2>Mode de publication</h2>
     <p class="lead">Un seul mode est actif. L'autre partie est grisée.</p>
     {% if can_edit_pay and can_edit_settings %}
-    <form class="stack" method="post">{% csrf_token %}
+    <form class="stack" method="post" data-danger="Changer le mode de publication ?">{% csrf_token %}
       <input type="hidden" name="action" value="mode">
       <div class="color-choice">
         <div id="id_listing_mode">
@@ -35,7 +35,7 @@
       {% if plan.badge %}<em>{{ plan.badge }}</em>{% endif %}
       <b>{{ plan.monthly_price }} FCFA / 3 mois · {{ plan.annual_price }} FCFA / an</b>
     </summary>
-    <form class="stack plan-editor" method="post">{% csrf_token %}
+    <form class="stack plan-editor" method="post" data-danger="Enregistrer l'offre {{ plan.name }} ?">{% csrf_token %}
       <input type="hidden" name="action" value="plan">
       <input type="hidden" name="plan" value="{{ plan.pk }}">
       <label for="{{ form.name.id_for_label }}">Nom</label>{{ form.name }}

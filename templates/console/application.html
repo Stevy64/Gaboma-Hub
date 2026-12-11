@@ -64,7 +64,7 @@
 {% endif %}
 <section class="split">
   {% if can_edit_apps %}
-  <form id="fiche" class="stack panel" method="post" enctype="multipart/form-data">
+  <form id="fiche" class="stack panel" method="post" enctype="multipart/form-data" data-danger="Enregistrer les modifications de {{ app.name }} ?">
     {% csrf_token %}
     <input type="hidden" name="action" value="update">
     <h2>Fiche</h2>
@@ -241,7 +241,7 @@
   <p class="empty">Aucune capture. Ajoutez-en une pour illustrer la fiche.</p>
   {% endif %}
   {% if can_edit_apps %}
-  <form class="stack" method="post" enctype="multipart/form-data">
+  <form class="stack" method="post" enctype="multipart/form-data" data-danger="Ajouter cette capture à {{ app.name }} ?">
     {% csrf_token %}
     <input type="hidden" name="action" value="photo">
     {% include "console/_errors.html" with form=photo_form %}

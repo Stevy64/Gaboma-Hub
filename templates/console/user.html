@@ -41,7 +41,7 @@
 {% endif %}
 <section class="split">
   {% if can_edit_users %}
-  <form class="stack panel" method="post">
+  <form class="stack panel" method="post" data-danger="Enregistrer les modifications de {{ account.get_username }} ?">
     {% csrf_token %}
     <input type="hidden" name="action" value="update">
     <h2>Identité</h2>

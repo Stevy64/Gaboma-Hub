@@ -4,7 +4,7 @@
 <header class="page-head">
   <div><p class="kicker">Hub</p><h1>Paramètres du site</h1></div>
 </header>
-<form class="stack panel" method="post" enctype="multipart/form-data">{% csrf_token %}
+<form class="stack panel" method="post" enctype="multipart/form-data" data-danger="Enregistrer les paramètres ?">{% csrf_token %}
   {% if form.errors %}<div class="error">{{ form.errors }}</div>{% endif %}
   <h2 class="with-icon">{% include "console/_icon.html" with name="home" %}Identité</h2>
   <label for="{{ form.site_name.id_for_label }}">Nom du site</label>{{ form.site_name }}

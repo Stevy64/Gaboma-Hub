@@ -40,7 +40,7 @@
     <h2>{{ application.name }}</h2>
     <span class="status status-{{ application.status }}">{% if application.is_admin_added %}Ajout par l'admin{% elif paid %}Jusqu'au {{ application.coverage_until|date:"d/m/Y" }}{% else %}{{ application.get_status_display }}{% endif %}</span>
   </div>
-  {% if not paid and not application.is_admin_added and application.status != 'published' and application.status != 'archived' %}
+  {% if not application.is_admin_added and application.status != 'archived' %}
   <a class="track-edit" href="{% url 'hub:edit' application.public_id %}">{% ui_icon 'edit' %}Modifier</a>
   {% endif %}
 </div>
@@ -52,6 +52,8 @@
 <a class="primary-button button-link" href="{{ application.get_absolute_url }}">Voir la fiche publique ↗</a>
 {% elif application.status == 'archived' %}
 <p>Cette fiche a été archivée par l'administration. Un nouveau paiement ne la republiera pas.</p>
+{% elif application.status == 'review' %}
+<p>Vos modifications sont en cours de validation par l'équipe Gaboma Hub. La fiche sera remise en ligne dès leur validation.</p>
 {% elif paid and not application.is_admin_added %}
 <h3>Relisez votre fiche</h3>
 <p>Le paiement est enregistré. Confirmez que ces informations sont exactes pour publier l'application dans le Hub.</p>
@@ -69,12 +71,12 @@
 <label class="consent"><input type="checkbox" name="confirm" value="yes" required> Je confirme que ces informations sont exactes et j'autorise la publication.</label>
 <button class="primary-button" type="submit">{% ui_icon 'check' %}Confirmer et publier</button>
 </form>
-{% if application.status == 'draft' or application.status == 'rejected' %}<a class="text-button" href="{% url 'hub:edit' application.public_id %}">{% ui_icon 'edit' %}Modifier la fiche</a>{% endif %}
+<a class="text-button" href="{% url 'hub:edit' application.public_id %}">{% ui_icon 'edit' %}Modifier la fiche</a>
 {% elif application.status == 'rejected' %}
 <p>Consultez le retour de l'administration puis corrigez votre fiche. Pour toute question sur un paiement, indiquez sa référence à l'administrateur.</p>
 <a class="secondary-button button-link" href="{% url 'hub:edit' application.public_id %}">{% ui_icon 'edit' %}Corriger la fiche</a>
 {% elif not paid and not application.is_admin_added %}
-<p class="track-note">{% if manual_mode %}Choisissez votre option.{% else %}Glissez, puis réglez en une fois.{% endif %}</p>
+<p class="track-note">Choisissez votre option.</p>
 <div class="plan-rail" data-plan-rail>
 <div class="plan-grid">
   {% for plan in plans %}

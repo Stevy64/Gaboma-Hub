@@ -6,7 +6,7 @@
   <header class="journey-mast">
     <a class="journey-x" href="{% url 'hub:dashboard' %}" aria-label="Fermer">{% ui_icon 'back' %}</a>
     <h1>{% if editing %}Reprendre la fiche{% else %}C’est simple de publier{% endif %}<span class="brand-dot">.</span></h1>
-    <p>Trois étapes, puis la fiche est prête à partir.</p>
+    <p>{% if editing and application.status == 'published' %}Vos modifications seront validées par l'équipe Gaboma Hub avant la remise en ligne.{% elif editing %}Vos modifications restent soumises à la validation de l'équipe Gaboma Hub.{% else %}Trois étapes, puis la fiche est prête à partir.{% endif %}</p>
     <svg class="journey-wave" viewBox="0 0 1440 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <path fill="#ffd7ae" d="M0 0H1440V10C1260 10 1200 52 1040 52C900 52 860 6 720 14C560 24 480 58 340 42C200 26 140 4 40 14C16 18 8 8 0 8Z"/>
     </svg>

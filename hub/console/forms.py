@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django import forms
 
+from hub.forms import MultipleImageInput, ShowcaseField
 from hub.images import PublicImageField
 from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance, ListingPlan
 
@@ -206,6 +207,12 @@ class ApplicationCreateForm(ColorChoiceMixin, Dressed, forms.ModelForm):
         label="Bannière",
         required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+    )
+    showcase = ShowcaseField(
+        label="Captures",
+        required=False,
+        help_text="Images de présentation de l'application. JPG, PNG ou WebP · 5 Mo maximum chacune.",
+        widget=MultipleImageInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
     )
     status = forms.ChoiceField(
         label="Publication",

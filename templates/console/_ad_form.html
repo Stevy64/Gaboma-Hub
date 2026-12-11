@@ -1,4 +1,4 @@
-<form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1">
+<form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1" data-danger="{% if editing %}Enregistrer les modifications de {{ editing.title }} ?{% else %}Ajouter cette publicité ?{% endif %}">
   <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
   <input type="hidden" name="next" value="{{ next_query|default:request.GET.urlencode }}">
   {% csrf_token %}
