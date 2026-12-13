@@ -1,32 +1,38 @@
-<form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1" data-danger="{% if editing %}Enregistrer les modifications de {{ editing.title }} ?{% else %}Ajouter cette publicité ?{% endif %}">
+<form id="nouvelle" class="stack panel editor-form sheet-form" method="post" enctype="multipart/form-data" action="{% url 'console:ads' %}" hx-post="{% url 'console:ads' %}" hx-target="#ad-list" hx-swap="outerHTML" hx-encoding="multipart/form-data" data-reset-on-success="1" data-ad-form data-danger="{% if editing %}Enregistrer les modifications de {{ editing.title }} ?{% else %}Ajouter cette publicité ?{% endif %}">
   <button class="sheet-close" type="button" data-close-sheet aria-label="Fermer"></button>
   <input type="hidden" name="next" value="{{ next_query|default:request.GET.urlencode }}">
   {% csrf_token %}
   <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">
   {% if editing %}<input type="hidden" name="ad" value="{{ editing.pk }}">{% endif %}
   <h2>{% if editing %}Modifier {{ editing.title }}{% else %}Nouvelle publicité{% endif %}</h2>
-  <p class="lead">Pour le catalogue, une image ou une vidéo est obligatoire. Pour la modale plein écran, un message de campagne suffit (le visuel est optionnel).</p>
+  <p class="lead">Choisissez d'abord l'emplacement. L'affiche exceptionnelle (popup) a ses propres textes, places et date limite.</p>
   {% include "console/_errors.html" %}
+  <label for="{{ form.placement.id_for_label }}">Emplacement</label>{{ form.placement }}{{ form.placement.errors }}
+  {% if form.placement.help_text %}<p class="help">{{ form.placement.help_text }}</p>{% endif %}
   <label for="{{ form.title.id_for_label }}">Titre</label>{{ form.title }}{{ form.title.errors }}
-  <label for="{{ form.sponsor.id_for_label }}">Annonceur</label>{{ form.sponsor }}{{ form.sponsor.errors }}
-  <label for="{{ form.section_title.id_for_label }}">Titre de section</label>{{ form.section_title }}{{ form.section_title.errors }}
-  <div class="pair">
-    <div>
-      <label for="{{ form.placement.id_for_label }}">Emplacement</label>{{ form.placement }}{{ form.placement.errors }}
-    </div>
-    <div>
-      <label for="{{ form.order.id_for_label }}">Ordre</label>{{ form.order }}{{ form.order.errors }}
+  <label for="{{ form.sponsor.id_for_label }}" data-ad-label-rail="Annonceur" data-ad-label-campaign="Accroche">{{ form.sponsor.label }}</label>{{ form.sponsor }}{{ form.sponsor.errors }}
+  <p class="help" data-ad-help-campaign>{% if form.sponsor.help_text %}{{ form.sponsor.help_text }}{% endif %}</p>
+
+  <div class="ad-campaign-box" data-ad-campaign hidden>
+    <h3>Contenu du popup promo</h3>
+    <p class="lead">Ces champs alimentent l'affiche publicitaire exceptionnelle à l'ouverture du site.</p>
+    <label for="{{ form.modal_lead.id_for_label }}">{{ form.modal_lead.label }}</label>{{ form.modal_lead }}{{ form.modal_lead.errors }}
+    <div class="pair">
+      <div>
+        <label for="{{ form.modal_quota.id_for_label }}">{{ form.modal_quota.label }}</label>{{ form.modal_quota }}{{ form.modal_quota.errors }}
+      </div>
+      <div>
+        <label for="{{ form.modal_deadline.id_for_label }}">{{ form.modal_deadline.label }}</label>{{ form.modal_deadline }}{{ form.modal_deadline.errors }}
+      </div>
     </div>
   </div>
-  <label for="{{ form.target_url.id_for_label }}">Lien</label>{{ form.target_url }}{{ form.target_url.errors }}
-  <label for="{{ form.modal_lead.id_for_label }}">Message de campagne (modale)</label>{{ form.modal_lead }}{{ form.modal_lead.errors }}
-  <div class="pair">
-    <div>
-      <label for="{{ form.modal_quota.id_for_label }}">Objectif applications</label>{{ form.modal_quota }}{{ form.modal_quota.errors }}
-    </div>
-    <div>
-      <label for="{{ form.modal_deadline.id_for_label }}">Date limite</label>{{ form.modal_deadline }}{{ form.modal_deadline.errors }}
-    </div>
+
+  <label for="{{ form.section_title.id_for_label }}" data-ad-label-rail="Titre de section" data-ad-label-campaign="Avantage mis en avant">{{ form.section_title.label }}</label>{{ form.section_title }}{{ form.section_title.errors }}
+  <p class="help" data-ad-help-campaign>{% if form.section_title.help_text %}{{ form.section_title.help_text }}{% endif %}</p>
+  <label for="{{ form.target_url.id_for_label }}" data-ad-label-rail="Lien" data-ad-label-campaign="Lien du bouton">{{ form.target_url.label }}</label>{{ form.target_url }}{{ form.target_url.errors }}
+  <p class="help" data-ad-help-campaign>{% if form.target_url.help_text %}{{ form.target_url.help_text }}{% endif %}</p>
+  <div data-ad-rail>
+    <label for="{{ form.order.id_for_label }}">Ordre</label>{{ form.order }}{{ form.order.errors }}
   </div>
   <span class="field-label">Visuel</span>
   <label class="drop" {% if editing and editing.image %}data-current="{{ editing.image.url }}"{% endif %}>{{ form.image }}</label>

@@ -804,20 +804,25 @@ def _ads_state(request):
     q = (query.get("q") or "").strip()
     qs = Advertisement.objects.all()
     if q:
-        qs = qs.filter(Q(title__icontains=q) | Q(sponsor__icontains=q) | Q(section_title__icontains=q))
+        qs = qs.filter(Q(title__icontains=q) | Q(sponsor__icontains=q) | Q(section_title__icontains=q) | Q(modal_lead__icontains=q))
     try:
         number = int(query.get("page") or 1)
     except ValueError:
         number = 1
     filters = query.copy()
-    for key in ("page", "edit", "sheet"):
+    for key in ("page", "edit", "sheet", "placement"):
         filters.pop(key, None)
+    campaign = (
+        Advertisement.objects.filter(placement=Advertisement.Placement.MODAL, is_active=True).order_by("order", "pk").first()
+        or Advertisement.objects.filter(placement=Advertisement.Placement.MODAL).order_by("order", "pk").first()
+    )
     return {
         "page": Paginator(qs, 20).get_page(number),
         "q": q,
         "filters": filters.urlencode(),
         "next_query": query.urlencode(),
         "total": qs.count(),
+        "campaign": campaign,
     }
 
 
@@ -865,6 +870,8 @@ def ads(request):
             editing = Advertisement.objects.filter(pk=edit_id).first()
             if editing:
                 form = AdForm(instance=editing)
+        elif request.GET.get("placement") == Advertisement.Placement.MODAL:
+            form = AdForm(initial={"placement": Advertisement.Placement.MODAL, "is_active": True})
     extra = _ads_state(request)
     extra.update({"form": form, "editing": editing})
     if _hx(request):

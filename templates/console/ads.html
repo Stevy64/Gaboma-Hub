@@ -6,13 +6,46 @@
   <div>
     <p class="kicker">Vitrine</p>
     <h1>Publicités</h1>
-    <p class="lead">Vingt fiches par page. Pour le catalogue, image ou vidéo obligatoire. L'emplacement « modale » affiche une campagne plein écran (objectif, date limite, compteur).</p>
+    <p class="lead">Catalogue (cartes, icônes, sections) et affiche exceptionnelle (popup de promotion à l'accueil).</p>
   </div>
   <span class="pill">{{ total }}</span>
 </header>
+
+<section class="panel campaign-spot" aria-labelledby="campaign-spot-title">
+  <div class="panel-head">
+    <h2 id="campaign-spot-title">Affiche exceptionnelle</h2>
+    {% if campaign %}
+    <span class="tag {% if campaign.is_active %}tag-published{% else %}tag-archived{% endif %}">{% if campaign.is_active %}En diffusion{% else %}Masquée{% endif %}</span>
+    {% endif %}
+  </div>
+  {% if campaign %}
+  <p class="lead">Popup de promotion affiché une fois par session navigateur.</p>
+  <dl class="facts campaign-facts">
+    <div><dt>Titre</dt><dd>{{ campaign.title }}</dd></div>
+    {% if campaign.sponsor %}<div><dt>Accroche</dt><dd>{{ campaign.sponsor }}</dd></div>{% endif %}
+    {% if campaign.modal_lead %}<div><dt>Message</dt><dd>{{ campaign.modal_lead }}</dd></div>{% endif %}
+    {% if campaign.section_title %}<div><dt>Avantage</dt><dd>{{ campaign.section_title }}</dd></div>{% endif %}
+    {% if campaign.modal_quota %}<div><dt>Places</dt><dd>{{ campaign.modal_slots_used }} / {{ campaign.modal_quota }}</dd></div>{% endif %}
+    {% if campaign.modal_deadline %}<div><dt>Limite</dt><dd>{{ campaign.modal_deadline|date:"d/m/Y" }}</dd></div>{% endif %}
+  </dl>
+  {% if can_edit_ads %}
+  <div class="row">
+    <a class="act peach" href="?edit={{ campaign.pk }}"{% if not editing %} data-open-sheet{% endif %}><span>Paramétrer le popup</span><i aria-hidden="true">{% include "console/_icon.html" with name="pencil" %}</i></a>
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="empty">Aucune affiche exceptionnelle pour l'instant.</p>
+  {% if can_edit_ads %}
+  <div class="row">
+    <a class="act peach" href="?sheet=1&placement=modal" data-open-sheet><span>Créer le popup promo</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></a>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+
 <form class="filters" method="get">
   <label class="sr" for="q-ads">Recherche</label>
-  <input id="q-ads" type="search" name="q" value="{{ q }}" placeholder="Titre ou annonceur">
+  <input id="q-ads" type="search" name="q" value="{{ q }}" placeholder="Titre, accroche ou message">
   <button class="act peach" type="submit"><span>Filtrer</span><i aria-hidden="true">{% include "console/_icon.html" with name="sliders" %}</i></button>
   {% if q %}<a class="act violet compact" href="{% url 'console:ads' %}"><span>Réinitialiser</span><i aria-hidden="true">{% include "console/_icon.html" with name="rotate" %}</i></a>{% endif %}
 </form>

@@ -104,10 +104,25 @@ class AdForm(Dressed, forms.ModelForm):
             "modal_lead", "modal_quota", "modal_deadline",
             "image", "video", "is_active", "order",
         ]
+        widgets = {
+            "modal_lead": forms.Textarea(attrs={"rows": 3}),
+            "modal_deadline": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["order"].required = False
+        self.fields["placement"].help_text = "Choisissez « Affiche exceptionnelle » pour le popup de promotion à l'accueil."
+        self.fields["sponsor"].label = "Accroche"
+        self.fields["sponsor"].help_text = "Petite ligne au-dessus du titre (ex. Campagne créateurs)."
+        self.fields["section_title"].label = "Avantage mis en avant"
+        self.fields["section_title"].help_text = "Pour le popup : un atout clé. Pour le catalogue : titre de section."
+        self.fields["modal_lead"].label = "Message principal du popup"
+        self.fields["modal_quota"].label = "Objectif de places"
+        self.fields["modal_deadline"].label = "Date limite du popup"
+        self.fields["modal_deadline"].input_formats = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"]
+        self.fields["target_url"].label = "Lien du bouton"
+        self.fields["target_url"].help_text = "Vide = bouton vers « Soumettre une app »."
         if not self.is_bound and not self.instance.pk:
             self.fields["is_active"].initial = True
 

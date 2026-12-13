@@ -593,6 +593,19 @@ class CatalogueTests(HubTestCase):
         self.assertNotContains(modal, 'class="skip-link"')
         signup_modal = self.client.get("/compte/login/", {"modal": "1", "tab": "signup"})
         self.assertContains(signup_modal, 'data-auth-mode="signup"')
+    def test_console_ads_exposes_campaign_popup_settings(self):
+        campaign = Advertisement.objects.get(placement="modal")
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:ads"))
+        self.assertContains(page, "Affiche exceptionnelle")
+        self.assertContains(page, "Paramétrer le popup")
+        self.assertContains(page, campaign.title)
+        self.assertContains(page, "Message principal du popup")
+        edit = self.client.get(reverse("console:ads"), {"edit": campaign.pk})
+        self.assertContains(edit, 'data-ad-form')
+        self.assertContains(edit, campaign.modal_lead)
+        fresh = self.client.get(reverse("console:ads"), {"sheet": "1", "placement": "modal"})
+        self.assertContains(fresh, 'value="modal" selected')
     def test_admin_add_form_publishes_free_app(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("admin:hub_application_add"), {"name": "App administrateur", "slug": "app-admin",

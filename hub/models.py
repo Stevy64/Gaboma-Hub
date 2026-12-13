@@ -121,7 +121,7 @@ class Advertisement(models.Model):
         HERO = "hero", "Cartes paysage — haut du catalogue"
         DISCOVERY = "discovery", "Rangée d'icônes — dans le catalogue"
         CATALOGUE = "catalogue", "Section sous les catégories"
-        MODAL = "modal", "Modale plein écran — campagne"
+        MODAL = "modal", "Affiche exceptionnelle — popup promo"
     title = models.CharField("titre", max_length=100)
     sponsor = models.CharField("annonceur", max_length=100, blank=True)
     section_title = models.CharField("titre de section", max_length=80, blank=True, help_text="Ex. Offres partenaires. Vide : Partenaires (icônes) ou À la une (cartes paysage). Les sections de base du catalogue (Applications pour vous, Premium, Nouveautés, Populaires) restent à part.")

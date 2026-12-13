@@ -772,6 +772,24 @@ form.htmx-request { opacity: .62; }
 }
 .gaps a:hover { background: #f7f7f7; }
 .ready { margin: 16px 0 0; padding: 12px 14px; border-radius: 14px; background: #e8f6ee; color: #157a42; }
+.campaign-spot { margin-top: 16px; }
+.campaign-spot .panel-head { align-items: center; }
+.campaign-spot h2 { font-size: 18px; }
+.campaign-facts { margin: 8px 0 14px; }
+.campaign-facts dd { overflow-wrap: anywhere; }
+.ad-campaign-box {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 14px;
+  border: 1px solid #d7e3f4;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f5f9ff, #fff);
+}
+.ad-campaign-box[hidden], [data-ad-rail][hidden], [data-ad-help-campaign][hidden] { display: none; }
+.ad-campaign-box h3 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+.ad-campaign-box .lead { margin: 0; font-size: 13px; }
+.help { margin: -4px 0 0; font-size: 12px; color: #5b6b7f; line-height: 1.35; }
 .fiche-bundle {
   display: grid;
   gap: 18px;
@@ -930,24 +948,33 @@ body.is-loading .skeleton::before {
     background: rgba(0, 0, 0, .45);
   }
   body.sheet-open .sheet-scrim { display: block; }
+  body > .sheet-form,
   .sheet-form {
     position: fixed;
-    z-index: 35;
+    z-index: 36;
     left: 0;
     right: 0;
     bottom: 0;
     margin: 0;
-    max-height: min(86vh, 680px);
+    width: 100%;
+    max-height: min(82vh, calc(100dvh - 72px));
     overflow: auto;
+    -webkit-overflow-scrolling: touch;
     border-radius: 22px 22px 0 0;
     background: #fff;
     box-shadow: 0 -16px 40px rgba(0, 0, 0, .16);
     transform: translateY(110%);
     visibility: hidden;
-    transition: transform .28s ease;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    transition: transform .28s ease, visibility .28s ease;
+    padding: 12px 16px calc(96px + env(safe-area-inset-bottom));
   }
-  body.sheet-open .sheet-form { transform: none; visibility: visible; }
+  body.sheet-open > .sheet-form,
+  body.sheet-open .sheet-form {
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+  }
   .sheet-close {
     display: block;
     position: relative;

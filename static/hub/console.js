@@ -431,10 +431,22 @@
     });
   });
 
+  const mountSheets = (root = document) => {
+    root.querySelectorAll(".sheet-form").forEach((form) => {
+      if (form.parentElement !== body) body.appendChild(form);
+    });
+  };
+  mountSheets();
+  document.body.addEventListener("htmx:afterSwap", (event) => mountSheets(event.target));
+  document.body.addEventListener("htmx:afterSettle", () => mountSheets());
+
   document.querySelectorAll("[data-open-sheet]").forEach((link) => {
     link.addEventListener("click", (event) => {
       if (window.innerWidth > 720 || !document.querySelector(".sheet-form")) return;
-      if (new URLSearchParams(window.location.search).has("edit")) return;
+      let dest;
+      try { dest = new URL(link.href, location.href); } catch { return; }
+      // Laisse la navigation charger le bon formulaire (édition / placement).
+      if (dest.searchParams.has("edit") || dest.searchParams.get("placement")) return;
       event.preventDefault();
       body.classList.add("sheet-open");
     });
@@ -547,4 +559,35 @@
       window.addEventListener("pointercancel", up);
     });
   }
+
+  const syncAdForm = (form) => {
+    const placement = form.querySelector('[name="placement"]');
+    if (!placement) return;
+    const isCampaign = placement.value === "modal";
+    form.querySelectorAll("[data-ad-campaign]").forEach((el) => {
+      el.hidden = !isCampaign;
+    });
+    form.querySelectorAll("[data-ad-rail]").forEach((el) => {
+      el.hidden = isCampaign;
+    });
+    form.querySelectorAll("[data-ad-help-campaign]").forEach((el) => {
+      el.hidden = !isCampaign;
+    });
+    form.querySelectorAll("[data-ad-label-campaign]").forEach((el) => {
+      const campaign = el.getAttribute("data-ad-label-campaign");
+      const rail = el.getAttribute("data-ad-label-rail");
+      if (campaign && rail) el.textContent = isCampaign ? campaign : rail;
+    });
+  };
+  const bindAdForms = (root = document) => {
+    root.querySelectorAll("[data-ad-form]").forEach((form) => {
+      if (form.dataset.adBound === "1") return;
+      form.dataset.adBound = "1";
+      const placement = form.querySelector('[name="placement"]');
+      placement?.addEventListener("change", () => syncAdForm(form));
+      syncAdForm(form);
+    });
+  };
+  bindAdForms();
+  document.body.addEventListener("htmx:afterSwap", (event) => bindAdForms(event.target));
 })();
