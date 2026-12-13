@@ -542,6 +542,9 @@ class CatalogueTests(HubTestCase):
         })
         self.assertEqual(login_phone.status_code, 302)
         self.assertEqual(login_phone["Location"], reverse("hub:dashboard"))
+        already = self.client.get("/compte/login/")
+        self.assertEqual(already.status_code, 302)
+        self.assertEqual(already["Location"], reverse("hub:dashboard"))
         dash = self.client.get(reverse("hub:dashboard"))
         self.assertContains(dash, "(+241) 074 12 34 56")
         self.client.logout()
@@ -570,12 +573,12 @@ class CatalogueTests(HubTestCase):
         self.assertContains(home, 'id="hub-campaign-modal"')
         self.assertContains(home, "Rends-la visible aux Gabonais.")
         self.assertContains(home, "Tu as créé une Application ?")
-        self.assertContains(home, "1000 FCFA seulement")
+        self.assertContains(home, "1000 FCFA seulement.")
         self.assertContains(home, "visibilité sur nos réseaux")
         self.assertContains(home, " / 50")
         self.assertContains(home, "31 Jan 2027")
         self.assertContains(home, "Réserver ma place")
-        dismiss = self.client.post(reverse("hub:campaign-dismiss"), {"id": Advertisement.objects.get(placement="modal").pk, "skin": "5"})
+        dismiss = self.client.post(reverse("hub:campaign-dismiss"), {"id": Advertisement.objects.get(placement="modal").pk, "skin": "6"})
         self.assertEqual(dismiss.status_code, 200)
         self.assertIn("hub_campaign", dismiss.cookies)
         again = self.client.get("/")
@@ -733,9 +736,25 @@ class PaymentTests(HubTestCase):
         chosen = self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"plan": plan.pk})
         self.assertFalse(Payment.objects.exists())
         self.assertIn("wa.me/24177000000", chosen["Location"])
-        from urllib.parse import quote
-        self.assertIn(quote(reverse("console:application", args=[self.app.pk])), chosen["Location"])
+        from urllib.parse import quote, unquote
+        from hub.refs import decode_app_ref
+        location = unquote(chosen["Location"])
+        self.assertNotIn("/admin/", location)
+        self.assertNotIn(f"/applications/{self.app.pk}/", location)
+        self.assertIn("/r/", location)
+        token = location.split("/r/")[1].split("/")[0].split("&")[0]
+        self.assertEqual(decode_app_ref(token), self.app.pk)
         self.assertIn(quote("FCFA/an"), chosen["Location"])
+        self.client.logout()
+        guest = self.client.get(reverse("hub:app-ref", args=[token]))
+        self.assertEqual(guest.status_code, 302)
+        self.assertIn("/compte/login/", guest["Location"])
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("hub:app-ref", args=[token])).status_code, 404)
+        self.client.force_login(self.admin)
+        staff = self.client.get(reverse("hub:app-ref", args=[token]))
+        self.assertEqual(staff.status_code, 302)
+        self.assertEqual(staff["Location"], reverse("console:application", args=[self.app.pk]))
         self.app.refresh_from_db()
         self.assertEqual(self.app.plan_code, "croissance")
         self.assertContains(page, "1 mois, 3 mois ou annuel")
@@ -787,16 +806,47 @@ class PaymentTests(HubTestCase):
         self.client.force_login(self.admin)
         page = self.client.get(reverse("console:application", args=[offered.pk]))
         self.assertContains(page, "Transférer au créateur")
+        self.assertContains(page, "publie lui-même")
         response = self.client.post(reverse("console:application", args=[offered.pk]), {"action": "assign", "owner": self.user.pk})
         self.assertEqual(response.status_code, 302)
         offered.refresh_from_db()
         self.assertEqual(offered.submitted_by, self.user)
         self.assertFalse(offered.is_admin_added)
         self.assertEqual(offered.status, Application.Status.DRAFT)
+        self.assertTrue(offered.paid)
         self.client.force_login(self.user)
         follow = self.client.get(reverse("hub:submission", args=[offered.public_id]))
         self.assertEqual(follow.status_code, 200)
-        self.assertContains(follow, "Choisissez votre option.")
+        self.assertNotContains(follow, "Choisissez votre option.")
+        self.assertContains(follow, "Confirmer et publier")
+        space = self.client.get(reverse("hub:dashboard"))
+        self.assertContains(space, "Fiche à transférer")
+    def test_admin_assigns_a_payment_option_and_confirms(self):
+        from .models import ListingPlan
+        draft = Application.objects.create(
+            name="Soumission manuelle", slug="soumission-manuelle", category=self.category,
+            description="À régler depuis la console.", website_url="https://example.com/manuel",
+            submitted_by=self.user, fee_amount=2000, status=Application.Status.DRAFT,
+        )
+        plan = ListingPlan.objects.get(code="croissance")
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:application", args=[draft.pk]))
+        self.assertContains(page, "Confirmer l'option")
+        response = self.client.post(reverse("console:application", args=[draft.pk]), {
+            "action": "assign-plan",
+            "plan": plan.pk,
+            "billing": "quarter",
+            "receipt": "RECU-CONSOLE-1",
+            "note": "Paiement reçu sur WhatsApp.",
+        })
+        self.assertEqual(response.status_code, 302)
+        draft.refresh_from_db()
+        self.assertEqual(draft.plan_code, "croissance")
+        self.assertEqual(draft.fee_amount, plan.monthly_price)
+        self.assertTrue(draft.paid)
+        payment = Payment.objects.get(application=draft, status=Payment.Status.SUCCESS)
+        self.assertEqual(payment.term_days, 120)
+        self.assertEqual(payment.amount, plan.monthly_price)
     def test_console_offers_are_editable(self):
         from .models import ListingPlan
         self.client.force_login(self.admin)

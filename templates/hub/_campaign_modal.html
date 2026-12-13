@@ -1,6 +1,6 @@
 {% load static hub_tags %}
-<dialog class="hub-campaign-modal" id="hub-campaign-modal" data-campaign-id="{{ campaign_modal.pk }}" data-campaign-skin="{{ campaign_skin|default:'5' }}" data-campaign-dismiss="{% url 'hub:campaign-dismiss' %}" aria-labelledby="hub-campaign-title">
-  <form id="hub-campaign-seen" method="post" action="{% url 'hub:campaign-dismiss' %}" hidden>{% csrf_token %}<input type="hidden" name="id" value="{{ campaign_modal.pk }}"><input type="hidden" name="skin" value="{{ campaign_skin|default:'5' }}"></form>
+<dialog class="hub-campaign-modal" id="hub-campaign-modal" data-campaign-id="{{ campaign_modal.pk }}" data-campaign-skin="{{ campaign_skin|default:'6' }}" data-campaign-dismiss="{% url 'hub:campaign-dismiss' %}" aria-labelledby="hub-campaign-title">
+  <form id="hub-campaign-seen" method="post" action="{% url 'hub:campaign-dismiss' %}" hidden>{% csrf_token %}<input type="hidden" name="id" value="{{ campaign_modal.pk }}"><input type="hidden" name="skin" value="{{ campaign_skin|default:'6' }}"></form>
   <button class="hub-campaign-backdrop" type="button" data-campaign-close aria-label="Fermer"></button>
   <article class="hub-campaign-sheet">
     <button class="hub-campaign-x" type="button" data-campaign-close aria-label="Fermer">×</button>

@@ -11,7 +11,7 @@ VISITOR_SALT = "hub.visitor.v1"
 VISITOR_SESSION = "_hub_visitor"
 CAMPAIGN_COOKIE = "hub_campaign"
 CAMPAIGN_SALT = "hub.campaign.v1"
-CAMPAIGN_SKIN = "5"
+CAMPAIGN_SKIN = "6"
 # Alias historiques utilisés ailleurs.
 COOKIE = VISITOR_COOKIE
 SALT = VISITOR_SALT

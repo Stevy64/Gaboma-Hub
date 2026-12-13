@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import Q, Avg, Count, F, Sum
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -389,8 +389,10 @@ def prepare_auth_forms(login_form, signup_form):
 
 class HubLoginView(LoginView):
     template_name = "registration/login.html"
+    redirect_authenticated_user = True
 
     def get_success_url(self):
+        """Toujours l'espace compte après connexion, même si un next est présent."""
         return reverse("hub:dashboard")
 
     def get_template_names(self):
@@ -402,6 +404,8 @@ class HubLoginView(LoginView):
         context = super().get_context_data(**kwargs)
         context["auth_mode"] = "signup" if self.request.GET.get("tab") == "signup" else "login"
         context["login_form"], context["signup_form"] = prepare_auth_forms(context["form"], SignupForm())
+        if not context.get("next"):
+            context["next"] = reverse("hub:dashboard")
         return context
 
 def offer_quote(plan, appearance, billing):
@@ -409,11 +413,14 @@ def offer_quote(plan, appearance, billing):
     return plan.quote(billing)
 
 def _app_link(app):
-    """Lien cliquable dans WhatsApp : la fiche publique si elle est en ligne, sinon la fiche admin."""
+    """Lien WhatsApp opaque : fiche publique si publiée, sinon jeton signé (pas de /admin/)."""
     from django.conf import settings
-    from django.urls import reverse
-    path = app.get_absolute_url() if app.status == Application.Status.PUBLISHED else reverse("console:application", args=[app.pk])
-    return f"{settings.PUBLIC_BASE_URL}{path}"
+
+    from hub.refs import app_ref_url
+
+    if app.status == Application.Status.PUBLISHED:
+        return f"{settings.PUBLIC_BASE_URL}{app.get_absolute_url()}"
+    return app_ref_url(app)
 
 def quarterly_report(application):
     """Totaux du trimestre en cours, à partir des compteurs déjà enregistrés."""
@@ -752,6 +759,26 @@ def dismiss_campaign(request):
     if campaign:
         mark_campaign_seen(response, campaign.pk, skin)
     return response
+
+@require_GET
+def open_app_ref(request, token):
+    """Ouvre une fiche côté équipe via un jeton signé. Invalide ou non-staff → 404."""
+    from django.core.signing import BadSignature, SignatureExpired
+
+    from hub.refs import decode_app_ref
+
+    try:
+        app_id = decode_app_ref(token)
+    except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
+        raise Http404()
+    if not request.user.is_authenticated:
+        login_url = reverse("login")
+        return redirect(f"{login_url}?next={request.path}")
+    if not request.user.is_staff:
+        raise Http404()
+    if not Application.objects.filter(pk=app_id).exists():
+        raise Http404()
+    return redirect("console:application", pk=app_id)
 
 @login_required
 @require_GET

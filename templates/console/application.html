@@ -62,55 +62,95 @@
 {% elif app.status == "published" %}
 <p class="ready">Cette fiche est publiée et rien ne bloque sa consultation.</p>
 {% endif %}
-<section class="split">
+<section class="split app-detail-layout">
   {% if can_edit_apps %}
-  <form id="fiche" class="stack panel" method="post" enctype="multipart/form-data" data-danger="Enregistrer les modifications de {{ app.name }} ?">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="update">
-    <h2>Fiche</h2>
-    {% include "console/_errors.html" with form=edit_form %}
-    <label for="{{ edit_form.name.id_for_label }}">Nom</label>{{ edit_form.name }}{{ edit_form.name.errors }}
-    <label for="{{ edit_form.category.id_for_label }}">Catégorie</label>{{ edit_form.category }}{{ edit_form.category.errors }}
-    <label for="{{ edit_form.description.id_for_label }}">Description courte</label>{{ edit_form.description }}{{ edit_form.description.errors }}
-    <label for="{{ edit_form.about.id_for_label }}">Présentation</label>{{ edit_form.about }}{{ edit_form.about.errors }}
-    <div class="pair">
-      <div>
-        <label for="{{ edit_form.creator_name.id_for_label }}">Créateur</label>{{ edit_form.creator_name }}
+  <div class="panel fiche-bundle">
+    <form id="fiche" class="fiche-edit" method="post" enctype="multipart/form-data" data-danger="Enregistrer les modifications de {{ app.name }} ?">
+      <div class="stack fiche-core">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update">
+        <h2>Fiche</h2>
+        {% include "console/_errors.html" with form=edit_form %}
+        <label for="{{ edit_form.name.id_for_label }}">Nom</label>{{ edit_form.name }}{{ edit_form.name.errors }}
+        <label for="{{ edit_form.category.id_for_label }}">Catégorie</label>{{ edit_form.category }}{{ edit_form.category.errors }}
+        <label for="{{ edit_form.description.id_for_label }}">Description courte</label>{{ edit_form.description }}{{ edit_form.description.errors }}
+        <label for="{{ edit_form.about.id_for_label }}">Présentation</label>{{ edit_form.about }}{{ edit_form.about.errors }}
+        <div class="pair">
+          <div>
+            <label for="{{ edit_form.creator_name.id_for_label }}">Créateur</label>{{ edit_form.creator_name }}
+          </div>
+          <div>
+            <label for="{{ edit_form.creator_city.id_for_label }}">Ville</label>{{ edit_form.creator_city }}
+          </div>
+        </div>
+        <label for="{{ edit_form.website_url.id_for_label }}">Adresse web</label>{{ edit_form.website_url }}{{ edit_form.website_url.errors }}
+        <div class="pair color-choice" data-color-choice>
+          <div>
+            <span class="field-label">{{ edit_form.use_color.label }}</span>
+            {{ edit_form.use_color }}
+            {{ edit_form.use_color.errors }}
+          </div>
+          <div data-color-field>
+            <label for="{{ edit_form.color.id_for_label }}">Couleur</label>{{ edit_form.color }}
+            {{ edit_form.color.errors }}
+          </div>
+        </div>
+        <span class="field-label">Logo</span>
+        <label class="drop" {% if app.logo %}data-current="{{ app.logo.url }}"{% endif %}>{{ edit_form.logo }}</label>
+        {{ edit_form.logo.errors }}
+        <span class="field-label">Bannière</span>
+        <label class="drop" {% if app.banner %}data-current="{{ app.banner.url }}"{% endif %}>{{ edit_form.banner }}</label>
+        {{ edit_form.banner.errors }}
       </div>
-      <div>
-        <label for="{{ edit_form.creator_city.id_for_label }}">Ville</label>{{ edit_form.creator_city }}
+      <div class="stack fiche-meta">
+        <label for="{{ edit_form.plan_code.id_for_label }}">Offre</label>{{ edit_form.plan_code }}
+        {% if app.plan_inclusions %}
+        <ul class="plan-inclusions">
+          {% for line in app.plan_inclusions %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        <label class="switch">{{ edit_form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Notre Sélection</span></label>
+        {% if app.moderation_note %}<p class="lead">Note de modération : {{ app.moderation_note }}</p>{% endif %}
+        <button class="act peach" type="submit"><span>Enregistrer la fiche</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
       </div>
+    </form>
+    <div id="galerie" class="fiche-captures">
+      <div class="panel-head">
+        <h2>Captures</h2>
+        {% if photos %}<span class="pill">{{ photos|length }}</span>{% endif %}
+      </div>
+      {% if photos %}
+      <ul class="shots">
+        {% for photo in photos %}
+        <li>
+          <img src="{{ photo.image.url }}" alt="{{ photo.caption|default:app.name }}">
+          <div>
+            <strong>{{ photo.caption|default:"Sans légende" }}</strong>
+            <form method="post" data-danger="Retirer cette capture ?">{% csrf_token %}
+              <input type="hidden" name="action" value="drop-photo">
+              <input type="hidden" name="photo" value="{{ photo.pk }}">
+              <button class="act teal compact" type="submit"><span>Retirer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">Aucune capture. Ajoutez-en une pour illustrer la fiche.</p>
+      {% endif %}
+      <form class="stack shot-add" method="post" enctype="multipart/form-data" data-danger="Ajouter cette capture à {{ app.name }} ?">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="photo">
+        {% include "console/_errors.html" with form=photo_form %}
+        <label class="drop">{{ photo_form.image }}</label>
+        {{ photo_form.image.errors }}
+        <label for="{{ photo_form.caption.id_for_label }}">Légende</label>{{ photo_form.caption }}
+        <button class="act peach" type="submit"><span>Ajouter la capture</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></button>
+      </form>
     </div>
-    <label for="{{ edit_form.website_url.id_for_label }}">Adresse web</label>{{ edit_form.website_url }}{{ edit_form.website_url.errors }}
-    <div class="pair color-choice" data-color-choice>
-      <div>
-        <span class="field-label">{{ edit_form.use_color.label }}</span>
-        {{ edit_form.use_color }}
-        {{ edit_form.use_color.errors }}
-      </div>
-      <div data-color-field>
-        <label for="{{ edit_form.color.id_for_label }}">Couleur</label>{{ edit_form.color }}
-        {{ edit_form.color.errors }}
-      </div>
-    </div>
-    <span class="field-label">Logo</span>
-    <label class="drop" {% if app.logo %}data-current="{{ app.logo.url }}"{% endif %}>{{ edit_form.logo }}</label>
-    {{ edit_form.logo.errors }}
-    <span class="field-label">Bannière</span>
-    <label class="drop" {% if app.banner %}data-current="{{ app.banner.url }}"{% endif %}>{{ edit_form.banner }}</label>
-    {{ edit_form.banner.errors }}
-    <label for="{{ edit_form.plan_code.id_for_label }}">Offre</label>{{ edit_form.plan_code }}
-    {% if app.plan_inclusions %}
-    <ul class="plan-inclusions">
-      {% for line in app.plan_inclusions %}<li>{{ line }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-    <label class="switch">{{ edit_form.is_premium }}<span class="knob" aria-hidden="true"></span><span>Notre Sélection</span></label>
-    {% if app.moderation_note %}<p class="lead">Note de modération : {{ app.moderation_note }}</p>{% endif %}
-    <button class="act peach" type="submit"><span>Enregistrer la fiche</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
-  </form>
+  </div>
   {% else %}
-  <article class="panel">
+  <article class="panel fiche-bundle">
     <h2>Fiche</h2>
     <dl class="facts">
       <div><dt>Déposant</dt><dd>{{ app.submitted_by|default:"—" }}</dd></div>
@@ -120,6 +160,24 @@
     </dl>
     <p>{{ app.description }}</p>
     {% if app.moderation_note %}<p class="lead">Note : {{ app.moderation_note }}</p>{% endif %}
+    <div id="galerie" class="fiche-captures">
+      <div class="panel-head">
+        <h2>Captures</h2>
+        {% if photos %}<span class="pill">{{ photos|length }}</span>{% endif %}
+      </div>
+      {% if photos %}
+      <ul class="shots">
+        {% for photo in photos %}
+        <li>
+          <img src="{{ photo.image.url }}" alt="{{ photo.caption|default:app.name }}">
+          <div><strong>{{ photo.caption|default:"Sans légende" }}</strong></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">Aucune capture.</p>
+      {% endif %}
+    </div>
   </article>
   {% endif %}
   <aside id="decision" class="panel decision">
@@ -129,12 +187,12 @@
       <input type="hidden" name="action" value="publish">
       <button class="act peach" type="submit"><span>Publier</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
     </form>
-    <form method="post" class="stack" data-danger="Transférer {{ app.name }} au créateur choisi ? La fiche passera en brouillon : il devra valider les infos et choisir un abonnement.">{% csrf_token %}
+    <form method="post" class="stack" data-danger="Transférer {{ app.name }} au créateur choisi ? La fiche passera en brouillon : il devra {% if app.status == 'published' or app.paid %}relire et publier lui-même{% else %}choisir un abonnement puis publier{% endif %}.">{% csrf_token %}
       <input type="hidden" name="action" value="assign">
       <label for="{{ assign_form.owner.id_for_label }}">Transférer au créateur</label>
       {{ assign_form.owner }}
       {{ assign_form.owner.errors }}
-      <p class="lead">Le créateur gère ensuite la fiche depuis son espace. Elle n'est plus offerte par l'admin.</p>
+      <p class="lead">{% if app.status == "published" or app.paid %}Le créateur reprend la gestion, relit la fiche et la publie lui-même. L'abonnement déjà couvert est conservé.{% else %}Le créateur gère ensuite la fiche depuis son espace : choix d'abonnement puis publication.{% endif %}</p>
       <button class="act gold" type="submit"><span>Transférer</span><i aria-hidden="true">{% include "console/_icon.html" with name="send" %}</i></button>
     </form>
     <form method="post" class="stack">{% csrf_token %}
@@ -160,25 +218,43 @@
 <section id="abonnement" class="panel">
   <div class="panel-head">
     <h2>Abonnement</h2>
-    <span class="pill">{% if app.is_admin_added %}Offert{% else %}{{ app.fee_amount }} FCFA / an{% endif %}</span>
+    <span class="pill">{% if app.is_admin_added %}Offert{% elif app.subscription_badge %}{{ app.subscription_badge }} · {{ app.fee_amount }} FCFA{% else %}{{ app.fee_amount }} FCFA{% endif %}</span>
   </div>
   {% if app.is_admin_added %}
-  <p class="lead">Cette fiche a été ajoutée par l'administration. Transférez-la à un créateur s'il doit choisir un abonnement et la soumettre lui-même.</p>
+  <p class="lead">Cette fiche a été ajoutée par l'administration. Transférez-la à un créateur s'il doit gérer la fiche depuis son espace.</p>
   {% elif app.paid %}
   <p class="lead">Période en cours jusqu'au {{ app.coverage_until|date:"d/m/Y" }}. L'abonnement s'arrête à cette date. Un renouvellement manuel ajoute la durée choisie.</p>
   {% else %}
-  <p class="lead">Aucun règlement couvrant ce dossier. Confirmez la réception des {{ app.fee_amount }} FCFA pour autoriser la publication.</p>
+  <p class="lead">Aucun règlement couvrant ce dossier. Assignez une offre, puis confirmez la réception des fonds.</p>
   {% endif %}
-  {% if can_edit_pay and not app.is_admin_added %}
-  <form class="stack" method="post" data-danger="{% if app.paid %}Renouveler l'abonnement de {{ app.name }} pour un an ?{% else %}Confirmer la réception de {{ app.fee_amount }} FCFA pour {{ app.name }} ?{% endif %}">
+  {% if can_edit_pay and not app.is_admin_added and not app.paid %}
+  <form class="stack" method="post" data-danger="Assigner cette offre à {{ app.name }} et confirmer le règlement ?">
     {% csrf_token %}
-    <input type="hidden" name="action" value="{% if app.paid %}renew{% else %}confirm{% endif %}">
+    <input type="hidden" name="action" value="assign-plan">
+    {% include "console/_errors.html" with form=plan_form %}
+    <label for="{{ plan_form.plan.id_for_label }}">Offre</label>
+    {{ plan_form.plan }}
+    <label for="{{ plan_form.billing.id_for_label }}">Durée</label>
+    {{ plan_form.billing }}
+    <label for="{{ plan_form.receipt.id_for_label }}">Référence du reçu</label>
+    {{ plan_form.receipt }}
+    <label for="{{ plan_form.note.id_for_label }}">Motif</label>
+    {{ plan_form.note }}
+    <button class="act peach" type="submit">
+      <span>Confirmer l'option</span>
+      <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
+    </button>
+  </form>
+  {% elif can_edit_pay and not app.is_admin_added and app.paid %}
+  <form class="stack" method="post" data-danger="Renouveler l'abonnement de {{ app.name }} pour un an ?">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="renew">
     <label for="receipt">Référence du reçu</label>
     <input class="control" id="receipt" name="receipt" required maxlength="160" autocomplete="off" placeholder="Référence du bordereau">
     <label for="pay-note">Motif</label>
     <textarea class="control" id="pay-note" name="note" required maxlength="2000" rows="2" placeholder="Où et comment les fonds ont été reçus"></textarea>
     <button class="act peach" type="submit">
-      <span>{% if app.paid %}Renouveler un an{% else %}Confirmer le règlement{% endif %}</span>
+      <span>Renouveler un an</span>
       <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
     </button>
   </form>
@@ -223,41 +299,6 @@
   </div>
   {% else %}
   <p class="empty">Aucun paiement enregistré.</p>
-  {% endif %}
-</section>
-<section id="galerie" class="panel">
-  <h2>Captures</h2>
-  {% if photos %}
-  <ul class="shots">
-    {% for photo in photos %}
-    <li>
-      <img src="{{ photo.image.url }}" alt="{{ photo.caption|default:app.name }}">
-      <div>
-        <strong>{{ photo.caption|default:"Sans légende" }}</strong>
-        {% if can_edit_apps %}
-        <form method="post" data-danger="Retirer cette capture ?">{% csrf_token %}
-          <input type="hidden" name="action" value="drop-photo">
-          <input type="hidden" name="photo" value="{{ photo.pk }}">
-          <button class="act teal compact" type="submit"><span>Retirer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
-        </form>
-        {% endif %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="empty">Aucune capture. Ajoutez-en une pour illustrer la fiche.</p>
-  {% endif %}
-  {% if can_edit_apps %}
-  <form class="stack" method="post" enctype="multipart/form-data" data-danger="Ajouter cette capture à {{ app.name }} ?">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="photo">
-    {% include "console/_errors.html" with form=photo_form %}
-    <label class="drop">{{ photo_form.image }}</label>
-    {{ photo_form.image.errors }}
-    <label for="{{ photo_form.caption.id_for_label }}">Légende</label>{{ photo_form.caption }}
-    <button class="act peach" type="submit"><span>Ajouter la capture</span><i aria-hidden="true">{% include "console/_icon.html" with name="plus" %}</i></button>
-  </form>
   {% endif %}
 </section>
 {% endblock %}

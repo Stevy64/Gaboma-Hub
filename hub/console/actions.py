@@ -15,7 +15,7 @@ from django.db.models import ProtectedError, Q
 from django.utils import timezone
 from django.utils.text import slugify
 
-from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance, Payment, UserProfile
+from hub.models import Advertisement, Application, ApplicationPhoto, CatalogueFilter, CatalogueSort, Category, HubAppearance, ListingPlan, Payment, UserProfile
 from hub.payments.manual import confirm_manual_payment
 from hub.payments.services import verify_payment
 from hub.phones import normalize_phone_number
@@ -99,7 +99,7 @@ def create_application(user, form) -> Application:
 
 
 def assign_application(user, app: Application, owner) -> Application:
-    """Donne la fiche à un créateur. Il choisit ensuite son abonnement et la soumet."""
+    """Donne la fiche à un créateur. Il confirme et publie lui-même pour l'expérience de soumission."""
     if not user.has_perm("hub.change_application"):
         raise PermissionDenied
     if owner is None or not getattr(owner, "is_active", False):
@@ -108,10 +108,12 @@ def assign_application(user, app: Application, owner) -> Application:
         raise ValidationError("Une fiche archivée ne peut pas être transférée.")
     with transaction.atomic():
         locked = Application.objects.select_for_update().get(pk=app.pk)
+        keep_coverage = locked.status == Application.Status.PUBLISHED or locked.paid
+        plan_code = locked.plan_code if keep_coverage else ""
         locked.submitted_by = owner
         locked.is_admin_added = False
         locked.status = Application.Status.DRAFT
-        locked.plan_code = ""
+        locked.plan_code = plan_code
         locked.moderation_note = ""
         locked.reviewed_by = None
         locked.reviewed_at = None
@@ -119,8 +121,73 @@ def assign_application(user, app: Application, owner) -> Application:
             "submitted_by", "is_admin_added", "status", "plan_code",
             "moderation_note", "reviewed_by", "reviewed_at", "updated_at",
         ])
-    record(user, app, CHANGE, f"Fiche transférée à {owner.get_username()} pour soumission.")
+        if keep_coverage and not locked.paid:
+            Payment.objects.create(
+                application=locked,
+                user=owner,
+                reference="HUB-GIFT-" + uuid.uuid4().hex.upper(),
+                amount=max(1, int(locked.fee_amount or 1)),
+                currency="XAF",
+                status=Payment.Status.SUCCESS,
+                verified_at=timezone.now(),
+                term_days=365,
+                manual_reference=("GIFT-" + uuid.uuid4().hex[:12]).upper(),
+                manual_note="Couverture conservée lors du transfert. Le créateur publie ensuite lui-même.",
+                manual_confirmed_by=user,
+                verification_message="Couverture offerte après transfert ; publication à confirmer par le créateur.",
+            )
+    record(user, locked, CHANGE, f"Fiche transférée à {owner.get_username()} pour confirmation et publication.")
     return locked
+
+
+def assign_plan_and_confirm(user, app: Application, plan: ListingPlan, billing: str, receipt: str, note: str) -> Payment:
+    """Applique une offre (durée comprise) et confirme le règlement depuis la console."""
+    if not user.has_perm("hub.change_payment"):
+        raise PermissionDenied
+    if app.is_admin_added:
+        raise ValidationError("Cette fiche est offerte. Transférez-la d'abord à un créateur, ou publiez-la sans abonnement.")
+    if app.status == Application.Status.ARCHIVED:
+        raise ValidationError("Une fiche archivée ne peut pas recevoir d'abonnement.")
+    if app.paid:
+        raise ValidationError("Ce dossier est déjà couvert. Utilisez le renouvellement.")
+    if plan is None or not plan.is_active:
+        raise ValidationError("Choisissez une offre active.")
+    amount, term_days, per = plan.quote(billing)
+    receipt, note = (receipt or "").strip().upper(), (note or "").strip()
+    if not receipt or not note:
+        raise ValidationError("Renseignez la référence du reçu et le motif.")
+    with transaction.atomic():
+        locked = Application.objects.select_for_update().get(pk=app.pk)
+        if locked.paid:
+            raise ValidationError("Ce dossier est déjà couvert.")
+        locked.plan_code = plan.code
+        locked.fee_amount = amount
+        locked.save(update_fields=["plan_code", "fee_amount", "updated_at"])
+        if Payment.objects.filter(Q(manual_reference__iexact=receipt) | Q(provider_transaction_id__iexact=receipt)).exists():
+            raise ValidationError("Cette référence est déjà utilisée.")
+        payment = locked.payments.select_for_update().filter(status=Payment.Status.PENDING).first()
+        if payment is None:
+            payment = Payment(
+                application=locked,
+                user=locked.submitted_by or user,
+                reference="HUB-MANUAL-" + uuid.uuid4().hex.upper(),
+            )
+        payment.amount = amount
+        payment.currency = "XAF"
+        payment.status = Payment.Status.SUCCESS
+        payment.verified_at = timezone.now()
+        payment.term_days = term_days
+        payment.manual_reference = receipt
+        payment.manual_note = note
+        payment.manual_confirmed_by = user
+        payment.verification_message = f"Offre {plan.name} ({per}) confirmée depuis la console."
+        try:
+            payment.save()
+        except IntegrityError as exc:
+            raise ValidationError("Cette référence est déjà utilisée.") from exc
+    record(user, locked, CHANGE, f"Offre {plan.name} ({amount} FCFA / {per}) assignée et confirmée.")
+    record(user, payment, ADDITION, f"Règlement confirmé : {amount} FCFA / {per}.")
+    return payment
 
 
 def add_photo(user, app: Application, form) -> ApplicationPhoto:

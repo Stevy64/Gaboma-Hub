@@ -23,6 +23,7 @@ from hub.console.actions import (
     correct_application,
     add_photo,
     assign_application,
+    assign_plan_and_confirm,
     create_account,
     create_application,
     delete_ad,
@@ -54,6 +55,7 @@ from hub.console.forms import (
     ApplicationCreateForm,
     ApplicationEditForm,
     AssignForm,
+    AssignPlanForm,
     PhotoForm,
     CategoryForm,
     FeeForm,
@@ -264,6 +266,7 @@ def application_detail(request, pk: int):
     edit_form = ApplicationEditForm(instance=app)
     photo_form = PhotoForm()
     assign_form = AssignForm(initial={"owner": app.submitted_by_id})
+    plan_form = AssignPlanForm()
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "update":
@@ -322,13 +325,32 @@ def application_detail(request, pk: int):
             assign_form = AssignForm(request.POST)
             if assign_form.is_valid():
                 owner = assign_form.cleaned_data["owner"]
+                keep_coverage = app.status == Application.Status.PUBLISHED or app.paid
                 _run(
                     request,
                     lambda: assign_application(request.user, app, owner),
-                    f"{app.name} est maintenant gérée par {owner.get_username()}. Le créateur doit choisir un abonnement et soumettre la fiche.",
+                    (
+                        f"{app.name} est maintenant gérée par {owner.get_username()}. Il doit relire et publier la fiche."
+                        if keep_coverage
+                        else f"{app.name} est maintenant gérée par {owner.get_username()}. Le créateur doit choisir un abonnement et soumettre la fiche."
+                    ),
                 )
             else:
                 messages.error(request, "Choisissez le compte auquel transférer la fiche.")
+            return redirect("console:application", pk=pk)
+        elif action == "assign-plan":
+            plan_form = AssignPlanForm(request.POST)
+            if plan_form.is_valid():
+                data = plan_form.cleaned_data
+                _run(
+                    request,
+                    lambda: assign_plan_and_confirm(
+                        request.user, app, data["plan"], data["billing"], data["receipt"], data["note"],
+                    ),
+                    f"Offre {data['plan'].name} confirmée pour {app.name}.",
+                )
+            else:
+                messages.error(request, "Choisissez l'offre, la durée, la référence et le motif.")
             return redirect("console:application", pk=pk)
         else:
             messages.error(request, "Action inconnue.")
@@ -352,6 +374,7 @@ def application_detail(request, pk: int):
         "photos": app.photos.all(),
         "photo_form": photo_form,
         "assign_form": AssignForm(initial={"owner": app.submitted_by_id}),
+        "plan_form": plan_form,
         "blockers": _blockers(app),
     })
 

@@ -251,7 +251,7 @@ class ApplicationCreateForm(ColorChoiceMixin, Dressed, forms.ModelForm):
 
 
 class AssignForm(Dressed, forms.Form):
-    """Transfert d'une fiche admin vers un créateur, qui devra la soumettre lui-même."""
+    """Transfert d'une fiche vers un créateur."""
 
     owner = forms.ModelChoiceField(
         queryset=get_user_model().objects.none(),
@@ -263,6 +263,32 @@ class AssignForm(Dressed, forms.Form):
         super().__init__(*args, **kwargs)
         User = get_user_model()
         self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("username")
+
+
+class AssignPlanForm(Dressed, forms.Form):
+    """Choix d'offre + durée + confirmation de règlement depuis la console."""
+
+    plan = forms.ModelChoiceField(
+        queryset=ListingPlan.objects.none(),
+        label="Offre",
+        empty_label="Choisir une offre",
+    )
+    billing = forms.ChoiceField(
+        label="Durée",
+        choices=(
+            ("month", "1 mois"),
+            ("quarter", "3 mois"),
+            ("year", "Annuel"),
+        ),
+        initial="quarter",
+    )
+    receipt = forms.CharField(label="Référence du reçu", max_length=160)
+    note = forms.CharField(label="Motif", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from hub.models import ListingPlan
+        self.fields["plan"].queryset = ListingPlan.objects.filter(is_active=True).order_by("order", "pk")
 
 
 class PhotoForm(Dressed, forms.ModelForm):

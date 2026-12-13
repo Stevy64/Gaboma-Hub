@@ -15,6 +15,7 @@ urlpatterns = [
     path("conditions-utilisation/", views.terms, name="terms"),
     path("faq/", views.faq, name="faq"),
     path("campagne/vue/", views.dismiss_campaign, name="campaign-dismiss"),
+    path("r/<str:token>/", views.open_app_ref, name="app-ref"),
     path("soumettre/", views.submit_application, name="submit"),
     path("mes-applications/<uuid:public_id>/", views.submission, name="submission"),
     path("mes-applications/<uuid:public_id>/confirmer/", views.confirm_submission, name="confirm"),

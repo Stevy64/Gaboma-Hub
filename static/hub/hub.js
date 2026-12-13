@@ -1906,7 +1906,9 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     if (url.origin !== location.origin) return;
     if (isLogin(url.pathname) || isSignup(url.pathname)) {
       event.preventDefault();
-      open(url.searchParams.get('next') || (location.pathname + location.search + location.hash), isSignup(url.pathname) ? 'signup' : url.searchParams.get('tab'));
+      const explicitNext = url.searchParams.get('next');
+      const accountSpace = '/mon-espace/';
+      open(explicitNext || accountSpace, isSignup(url.pathname) ? 'signup' : url.searchParams.get('tab'));
       return;
     }
     if (isGuarded(url.pathname)) {
@@ -2065,7 +2067,7 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
         return;
       }
       resetVisual();
-      if (held < 280 && dest) {
+      if (dest) {
         try { sessionStorage.setItem('hub-hold-demo', '1'); } catch { /* ignore */ }
         const here = window.location.pathname.replace(/\/$/, '');
         let there = dest;
