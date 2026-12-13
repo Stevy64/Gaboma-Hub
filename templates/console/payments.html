@@ -27,13 +27,13 @@
 </div>
 <section class="panel">
   <h2>Offres</h2>
-  <p class="lead">Découverte, Croissance et Leader. Chaque offre se choisit pour 3 mois ou pour un an. Ouvrez une offre pour changer son prix, son badge ou ses avantages.</p>
+  <p class="lead">Découverte, Croissance et Ndoss. Chaque offre se choisit pour un mois, 3 mois ou un an. Les abonnements s'arrêtent à l'échéance, vous arrêtez quand vous voulez. Un mois offert pour 3 mois, deux mois offerts pour un an.</p>
   {% for plan, form in plans %}
   <details class="plan-fold"{% if plan.highlighted %} open{% endif %}>
     <summary>
       <strong>{{ plan.name }}</strong>
       {% if plan.badge %}<em>{{ plan.badge }}</em>{% endif %}
-      <b>{{ plan.monthly_price }} FCFA / 3 mois · {{ plan.annual_price }} FCFA / an</b>
+      <b>{{ plan.month_price }} FCFA / mois · {{ plan.monthly_price }} FCFA / 3 mois · {{ plan.annual_price }} FCFA / an</b>
     </summary>
     <form class="stack plan-editor" method="post" data-danger="Enregistrer l'offre {{ plan.name }} ?">{% csrf_token %}
       <input type="hidden" name="action" value="plan">
@@ -42,8 +42,12 @@
       <label for="{{ form.pitch.id_for_label }}">Accroche</label>{{ form.pitch }}
       <label for="{{ form.audience.id_for_label }}">Cible</label>{{ form.audience }}
       <div class="pair">
-        <div><label for="{{ form.annual_price.id_for_label }}">Annuel (FCFA)</label>{{ form.annual_price }}</div>
+        <div><label for="{{ form.month_price.id_for_label }}">1 mois (FCFA)</label>{{ form.month_price }}</div>
         <div><label for="{{ form.monthly_price.id_for_label }}">3 mois (FCFA)</label>{{ form.monthly_price }}</div>
+      </div>
+      <div class="pair">
+        <div><label for="{{ form.annual_price.id_for_label }}">Annuel (FCFA)</label>{{ form.annual_price }}</div>
+        <div></div>
       </div>
       <div class="pair">
         <div><label for="{{ form.app_limit.id_for_label }}">Applications</label>{{ form.app_limit }}</div>
@@ -60,7 +64,7 @@
     </form>
   </details>
   {% empty %}
-  <p class="empty">Aucune offre. Relancez les migrations pour créer Découverte, Croissance et Leader.</p>
+  <p class="empty">Aucune offre. Relancez les migrations pour créer Découverte, Croissance et Ndoss.</p>
   {% endfor %}
 </section>
 <details class="fold{% if q or status %} is-open{% endif %}" open>

@@ -129,6 +129,14 @@
       <input type="hidden" name="action" value="publish">
       <button class="act peach" type="submit"><span>Publier</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
     </form>
+    <form method="post" class="stack" data-danger="Transférer {{ app.name }} au créateur choisi ? La fiche passera en brouillon : il devra valider les infos et choisir un abonnement.">{% csrf_token %}
+      <input type="hidden" name="action" value="assign">
+      <label for="{{ assign_form.owner.id_for_label }}">Transférer au créateur</label>
+      {{ assign_form.owner }}
+      {{ assign_form.owner.errors }}
+      <p class="lead">Le créateur gère ensuite la fiche depuis son espace. Elle n'est plus offerte par l'admin.</p>
+      <button class="act gold" type="submit"><span>Transférer</span><i aria-hidden="true">{% include "console/_icon.html" with name="send" %}</i></button>
+    </form>
     <form method="post" class="stack">{% csrf_token %}
       <input type="hidden" name="action" value="correct">
       <label for="note">Motif de correction</label>
@@ -155,9 +163,9 @@
     <span class="pill">{% if app.is_admin_added %}Offert{% else %}{{ app.fee_amount }} FCFA / an{% endif %}</span>
   </div>
   {% if app.is_admin_added %}
-  <p class="lead">Cette fiche a été ajoutée par l'administration. Elle ne demande ni paiement ni renouvellement.</p>
+  <p class="lead">Cette fiche a été ajoutée par l'administration. Transférez-la à un créateur s'il doit choisir un abonnement et la soumettre lui-même.</p>
   {% elif app.paid %}
-  <p class="lead">Période en cours jusqu'au {{ app.coverage_until|date:"d/m/Y" }}. Le renouvellement ajoute 365 jours à cette date, au tarif figé de {{ app.fee_amount }} FCFA.</p>
+  <p class="lead">Période en cours jusqu'au {{ app.coverage_until|date:"d/m/Y" }}. L'abonnement s'arrête à cette date. Un renouvellement manuel ajoute la durée choisie.</p>
   {% else %}
   <p class="lead">Aucun règlement couvrant ce dossier. Confirmez la réception des {{ app.fee_amount }} FCFA pour autoriser la publication.</p>
   {% endif %}

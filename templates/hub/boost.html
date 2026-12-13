@@ -15,10 +15,19 @@
       <h3>{{ offer.title }}</h3>
       <p>{% if offer.code == "vitrine" %}Votre application rejoint Notre Sélection et En ce moment.{% elif offer.section %}Votre application rejoint la section « {{ offer.section.title }} ».{% else %}Mise en avant sur l'accueil.{% endif %}</p>
       <p><strong>{{ offer.price }} FCFA</strong> · {{ offer.days }} jour{{ offer.days|pluralize }}</p>
+      {% if free_left %}
+      <p>{{ free_left }} boost{{ free_left|pluralize }} offert{{ free_left|pluralize }} ce mois avec Croissance.</p>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="offer" value="{{ offer.pk }}">
+        <input type="hidden" name="free" value="1">
+        <button class="primary-button" type="submit"><span>Utiliser un boost offert</span>{% ui_icon "rocket" %}</button>
+      </form>
+      {% else %}
       <form method="post">{% csrf_token %}
         <input type="hidden" name="offer" value="{{ offer.pk }}">
         <button class="primary-button" type="submit"><span>Payer {{ offer.price }} FCFA</span>{% ui_icon "cash" %}</button>
       </form>
+      {% endif %}
     </article>
     {% endfor %}
   </div>

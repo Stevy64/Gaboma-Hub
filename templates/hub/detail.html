@@ -138,11 +138,13 @@
   {% endif %}
 
   <dialog class="listing-viewer">
-    <button type="button" class="listing-viewer-x" data-listing-close aria-label="Fermer">×</button>
-    <button type="button" class="listing-viewer-nav is-prev" data-listing-prev aria-label="Visuel précédent">‹</button>
-    <img alt="" decoding="async">
-    <button type="button" class="listing-viewer-nav is-next" data-listing-next aria-label="Visuel suivant">›</button>
-    <p class="listing-viewer-caption"></p>
+    <div class="listing-viewer-stage">
+      <button type="button" class="listing-viewer-x" data-listing-close aria-label="Fermer">×</button>
+      <button type="button" class="listing-viewer-nav is-prev" data-listing-prev aria-label="Visuel précédent">‹</button>
+      <img alt="" decoding="async">
+      <button type="button" class="listing-viewer-nav is-next" data-listing-next aria-label="Visuel suivant">›</button>
+      <p class="listing-viewer-caption"></p>
+    </div>
   </dialog>
 </section>
 <script>

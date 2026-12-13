@@ -22,6 +22,7 @@ from hub.console.actions import (
     confirm_receipt,
     correct_application,
     add_photo,
+    assign_application,
     create_account,
     create_application,
     delete_ad,
@@ -52,6 +53,7 @@ from hub.console.forms import (
     AdForm,
     ApplicationCreateForm,
     ApplicationEditForm,
+    AssignForm,
     PhotoForm,
     CategoryForm,
     FeeForm,
@@ -261,6 +263,7 @@ def application_detail(request, pk: int):
     decorate_app(app)
     edit_form = ApplicationEditForm(instance=app)
     photo_form = PhotoForm()
+    assign_form = AssignForm(initial={"owner": app.submitted_by_id})
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "update":
@@ -315,6 +318,18 @@ def application_detail(request, pk: int):
             photo = get_object_or_404(ApplicationPhoto, pk=request.POST.get("photo"), application=app)
             _run(request, lambda: delete_photo(request.user, photo), "Capture retirée.")
             return redirect("console:application", pk=pk)
+        elif action == "assign":
+            assign_form = AssignForm(request.POST)
+            if assign_form.is_valid():
+                owner = assign_form.cleaned_data["owner"]
+                _run(
+                    request,
+                    lambda: assign_application(request.user, app, owner),
+                    f"{app.name} est maintenant gérée par {owner.get_username()}. Le créateur doit choisir un abonnement et soumettre la fiche.",
+                )
+            else:
+                messages.error(request, "Choisissez le compte auquel transférer la fiche.")
+            return redirect("console:application", pk=pk)
         else:
             messages.error(request, "Action inconnue.")
             return redirect("console:application", pk=pk)
@@ -336,6 +351,7 @@ def application_detail(request, pk: int):
         "payments": app.payments.select_related("user").order_by("-created_at")[:12],
         "photos": app.photos.all(),
         "photo_form": photo_form,
+        "assign_form": AssignForm(initial={"owner": app.submitted_by_id}),
         "blockers": _blockers(app),
     })
 

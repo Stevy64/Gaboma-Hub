@@ -1,0 +1,61 @@
+{% load static hub_tags %}
+<dialog class="hub-campaign-modal" id="hub-campaign-modal" data-campaign-id="{{ campaign_modal.pk }}" data-campaign-skin="{{ campaign_skin|default:'5' }}" data-campaign-dismiss="{% url 'hub:campaign-dismiss' %}" aria-labelledby="hub-campaign-title">
+  <form id="hub-campaign-seen" method="post" action="{% url 'hub:campaign-dismiss' %}" hidden>{% csrf_token %}<input type="hidden" name="id" value="{{ campaign_modal.pk }}"><input type="hidden" name="skin" value="{{ campaign_skin|default:'5' }}"></form>
+  <button class="hub-campaign-backdrop" type="button" data-campaign-close aria-label="Fermer"></button>
+  <article class="hub-campaign-sheet">
+    <button class="hub-campaign-x" type="button" data-campaign-close aria-label="Fermer">×</button>
+    <div class="hub-campaign-hero" aria-hidden="true">
+      <span class="hub-campaign-glow"></span>
+      <figure class="hub-campaign-cast">
+        {% if campaign_modal.image %}
+        <img src="{{ campaign_modal.image.url }}" alt="" width="240" height="320" decoding="async">
+        {% elif campaign_modal.video %}
+        <video src="{{ campaign_modal.video.url }}" muted playsinline autoplay loop preload="metadata"></video>
+        {% else %}
+        <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="240" height="320" decoding="async">
+        {% endif %}
+      </figure>
+      <svg class="hub-campaign-wave hub-campaign-wave-a" viewBox="0 0 720 56" preserveAspectRatio="none" focusable="false">
+        <path d="M0 28C72 48 144 8 216 22C288 36 360 54 432 34C504 14 576 6 648 22C672 28 696 34 720 30V56H0Z"/>
+      </svg>
+      <svg class="hub-campaign-wave hub-campaign-wave-b" viewBox="0 0 720 56" preserveAspectRatio="none" focusable="false">
+        <path d="M0 34C80 18 160 50 240 36C320 22 400 4 480 24C560 44 640 48 720 28V56H0Z"/>
+      </svg>
+    </div>
+    <div class="hub-campaign-body">
+      {% if campaign_modal.sponsor %}<p class="hub-campaign-kicker">{{ campaign_modal.sponsor }}</p>{% endif %}
+      <h2 id="hub-campaign-title">{{ campaign_modal.title }}</h2>
+      {% if campaign_modal.modal_lead %}<p class="hub-campaign-lead">{{ campaign_modal.modal_lead }}</p>{% endif %}
+      {% if campaign_modal.section_title %}
+      <ul class="hub-campaign-perks">
+        <li>{% ui_icon 'sparkles' %}<span>{{ campaign_modal.section_title }}</span></li>
+      </ul>
+      {% endif %}
+      <dl class="hub-campaign-meta">
+        {% if campaign_modal.modal_quota %}
+        <div class="hub-campaign-quota">
+          <dt>{% ui_icon 'stats' %} Places</dt>
+          <dd>
+            <strong>{{ campaign_modal.modal_slots_used }}</strong><span> / {{ campaign_modal.modal_quota }}</span>
+            <span class="hub-campaign-bar" aria-hidden="true"><i style="--fill: {% widthratio campaign_modal.modal_slots_used campaign_modal.modal_quota 100 %}%"></i></span>
+          </dd>
+        </div>
+        {% endif %}
+        {% if campaign_modal.modal_deadline %}
+        <div>
+          <dt>{% ui_icon 'clock' %} Limite</dt>
+          <dd>{{ campaign_modal.modal_deadline|date:"j M Y" }}</dd>
+        </div>
+        {% endif %}
+      </dl>
+      <div class="hub-campaign-actions">
+        {% if campaign_modal.target_url %}
+        <a class="primary-button button-link" href="{{ campaign_modal.target_url }}">{% ui_icon 'arrow' %}<span>Réserver ma place</span></a>
+        {% else %}
+        <a class="primary-button button-link" href="{% url 'hub:submit' %}">{% ui_icon 'arrow' %}<span>Réserver ma place</span></a>
+        {% endif %}
+        <button type="button" class="text-button" data-campaign-close>Plus tard</button>
+      </div>
+    </div>
+  </article>
+</dialog>

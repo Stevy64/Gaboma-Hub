@@ -121,6 +121,7 @@ class Advertisement(models.Model):
         HERO = "hero", "Cartes paysage — haut du catalogue"
         DISCOVERY = "discovery", "Rangée d'icônes — dans le catalogue"
         CATALOGUE = "catalogue", "Section sous les catégories"
+        MODAL = "modal", "Modale plein écran — campagne"
     title = models.CharField("titre", max_length=100)
     sponsor = models.CharField("annonceur", max_length=100, blank=True)
     section_title = models.CharField("titre de section", max_length=80, blank=True, help_text="Ex. Offres partenaires. Vide : Partenaires (icônes) ou À la une (cartes paysage). Les sections de base du catalogue (Applications pour vous, Premium, Nouveautés, Populaires) restent à part.")
@@ -132,6 +133,15 @@ class Advertisement(models.Model):
     starts_at = models.DateTimeField("début de diffusion", null=True, blank=True)
     ends_at = models.DateTimeField("fin de diffusion", null=True, blank=True)
     order = models.PositiveSmallIntegerField("ordre d'affichage", default=0)
+    modal_lead = models.CharField(
+        "message de campagne", max_length=320, blank=True,
+        help_text="Texte principal affiché dans la modale plein écran.",
+    )
+    modal_quota = models.PositiveSmallIntegerField(
+        "objectif (modale)", null=True, blank=True,
+        help_text="Objectif d'applications publiées. Le compteur compare aux fiches publiées par les créateurs.",
+    )
+    modal_deadline = models.DateField("date limite (modale)", null=True, blank=True)
     class Meta:
         verbose_name = "publicité"
         ordering = ["order", "pk"]
@@ -155,8 +165,19 @@ class Advertisement(models.Model):
         super().clean()
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "La fin doit être postérieure au début de diffusion."})
+        if self.placement == self.Placement.MODAL:
+            if not (self.modal_lead or "").strip() and not self.image and not self.video:
+                raise ValidationError("La modale requiert un message de campagne ou un visuel.")
+            return
         if not self.image and not self.video:
             raise ValidationError("Ajoutez une image ou une vidéo pour cette section publicitaire.")
+
+    def modal_slots_used(self):
+        return Application.objects.filter(
+            status=Application.Status.PUBLISHED,
+            is_admin_added=False,
+        ).count()
+
     def __str__(self): return self.title
 
 class HomeSection(models.Model):
@@ -191,7 +212,8 @@ class ListingPlan(models.Model):
     pitch = models.CharField("accroche", max_length=240)
     audience = models.CharField("cible", max_length=180, blank=True)
     annual_price = models.PositiveIntegerField("tarif annuel (FCFA)", default=10000)
-    monthly_price = models.PositiveIntegerField("tarif mensuel (FCFA)", default=1500)
+    monthly_price = models.PositiveIntegerField("tarif 3 mois (FCFA)", default=1500)
+    month_price = models.PositiveIntegerField("tarif 1 mois (FCFA)", default=2000)
     monthly_enabled = models.BooleanField("proposer le paiement mensuel", default=False)
     app_limit = models.PositiveSmallIntegerField("applications incluses", default=1)
     perks = models.TextField("avantages", blank=True, help_text="Un avantage par ligne.")
@@ -220,6 +242,19 @@ class ListingPlan(models.Model):
     def quarter_due(self):
         """Tarif des 3 mois, enregistré dans le champ du tarif court."""
         return max(1, int(self.monthly_price or 0))
+
+    def month_due(self):
+        """Tarif d'un mois, unique, par application."""
+        return max(1, int(self.month_price or 2000))
+
+    def quote(self, billing):
+        """Montant, durée couverte (jours, mois offerts compris) et libellé."""
+        key = (billing or "").strip().lower()
+        if key in {"month", "mois"}:
+            return self.month_due(), 30, "mois"
+        if key in {"quarter", "3mois"}:
+            return self.quarter_due(), 120, "3 mois"
+        return max(1, int(self.annual_price or 0)), 425, "an"
 
     def whatsapp_text(self, app_name, price, url="", per="an"):
         link = f" {url}" if url else ""
@@ -433,7 +468,8 @@ class Application(models.Model):
             ],
             "croissance": [
                 "Jusqu'à 2 applications",
-                "Fiche enrichie : captures de démonstration",
+                "Fiche enrichie et possibilité de booster la visibilité de votre app",
+                "2 boosts gratuits par mois",
                 "Présence dans Applications pour vous",
                 "Vues et clics vers l'application",
                 "1 partage sur les réseaux de Gaboma Hub",
@@ -446,6 +482,18 @@ class Application(models.Model):
                 "Article, relais sur les réseaux et newsletter",
             ],
         }.get(self.plan_code or "", [])
+
+    def free_boosts_used_this_month(self):
+        if not self.pk:
+            return 0
+        now = timezone.now()
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return self.boost_orders.filter(amount=0, status=BoostOrder.Status.SUCCESS, created_at__gte=start).count()
+
+    def free_boosts_left(self):
+        if self.plan_code != "croissance":
+            return 0
+        return max(0, 2 - self.free_boosts_used_this_month())
 
     def get_absolute_url(self): return reverse("hub:detail", kwargs={"slug": self.slug})
     @property

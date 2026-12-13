@@ -1,5 +1,6 @@
-from .models import CatalogueFilter, CatalogueSort, HubAppearance
+from .models import Advertisement, CatalogueFilter, CatalogueSort, HubAppearance
 from .seo import page_metadata
+from .visitors import CAMPAIGN_SKIN, campaign_already_seen
 
 def hub_context(request):
     sections = {
@@ -20,11 +21,24 @@ def hub_context(request):
     name = getattr(request.resolver_match, "url_name", "")
     appearance = getattr(request, "hub_appearance", None) or HubAppearance.current()
     filters = CatalogueFilter.objects.filter(is_active=True).select_related("category").order_by("order", "label")
+    path = request.path or "/"
+    campaign_modal = None
+    if not path.startswith("/admin/"):
+        campaign_modal = (
+            Advertisement.live()
+            .filter(placement=Advertisement.Placement.MODAL)
+            .order_by("order", "pk")
+            .first()
+        )
+        if campaign_modal and campaign_already_seen(request, campaign_modal.pk, CAMPAIGN_SKIN):
+            campaign_modal = None
     return {
         "appearance": appearance,
         "submission_fee": appearance.submission_fee,
         "page_section": sections.get(name),
         "directory_filters": filters,
         "catalogue_sorts": CatalogueSort.active(),
+        "campaign_modal": campaign_modal,
+        "campaign_skin": CAMPAIGN_SKIN,
         **page_metadata(request, appearance),
     }

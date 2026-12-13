@@ -98,6 +98,31 @@ def create_application(user, form) -> Application:
     return app
 
 
+def assign_application(user, app: Application, owner) -> Application:
+    """Donne la fiche à un créateur. Il choisit ensuite son abonnement et la soumet."""
+    if not user.has_perm("hub.change_application"):
+        raise PermissionDenied
+    if owner is None or not getattr(owner, "is_active", False):
+        raise ValidationError("Choisissez un compte actif.")
+    if app.status == Application.Status.ARCHIVED:
+        raise ValidationError("Une fiche archivée ne peut pas être transférée.")
+    with transaction.atomic():
+        locked = Application.objects.select_for_update().get(pk=app.pk)
+        locked.submitted_by = owner
+        locked.is_admin_added = False
+        locked.status = Application.Status.DRAFT
+        locked.plan_code = ""
+        locked.moderation_note = ""
+        locked.reviewed_by = None
+        locked.reviewed_at = None
+        locked.save(update_fields=[
+            "submitted_by", "is_admin_added", "status", "plan_code",
+            "moderation_note", "reviewed_by", "reviewed_at", "updated_at",
+        ])
+    record(user, app, CHANGE, f"Fiche transférée à {owner.get_username()} pour soumission.")
+    return locked
+
+
 def add_photo(user, app: Application, form) -> ApplicationPhoto:
     if not user.has_perm("hub.change_application"):
         raise PermissionDenied

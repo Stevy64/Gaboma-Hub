@@ -9731,6 +9731,7 @@ html body .spotlight-hero{
 }
 html body .spotlight-hero img{width:140px;height:auto;display:block;object-fit:contain;filter:drop-shadow(0 14px 18px rgba(120,78,36,.18))}
 html body .spotlight-lead{margin:0;max-width:26ch;font-size:18px;line-height:1.3;font-weight:650;color:#2a1608}
+html body .spotlight-free{margin:8px 0 0;max-width:34ch;font-size:13px;line-height:1.35;font-weight:550;color:#8a5a32}
 html body .spotlight-pitch ul{width:min(100%,380px);margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px;text-align:left}
 html body .spotlight-pitch li{position:relative;padding-left:18px;font-size:14px;line-height:1.4;color:#5c3414}
 html body .spotlight-pitch li::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:#ef8b2d}
@@ -10019,13 +10020,16 @@ html body .plan-price strong{font-size:22px;letter-spacing:-.03em;font-weight:70
 html body .plan-price span{font-size:13px;color:#8a5a32;font-weight:500}
 html body .plan-term{display:grid;gap:6px;margin:0 0 8px}
 html body .plan-term p{margin:0;color:#8a5a32;font-size:12px;font-weight:650}
-html body .plan-term-toggle{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:0;padding:3px;border-radius:999px;background:#f6efe6}
+html body .plan-term-toggle{position:relative;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;padding:3px;border-radius:999px;background:#f6efe6}
 html body .plan-term-toggle::before{
-  content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);
+  content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(33.333% - 2px);
   border-radius:999px;background:#163056;box-shadow:0 6px 14px rgba(22,48,86,.18);
-  transform:translateX(0);transition:transform .38s cubic-bezier(.22,1,.36,1);
+  transform:translateX(100%);transition:transform .38s cubic-bezier(.22,1,.36,1);
 }
-html body .plan-term-toggle.is-year::before{transform:translateX(100%)}
+html body .plan-term-toggle.is-month::before{transform:translateX(0)}
+html body .plan-term-toggle.is-quarter::before{transform:translateX(100%)}
+html body .plan-term-toggle.is-year::before{transform:translateX(200%)}
+html body .plan-gift{margin:0 0 8px;color:#8a5a32;font-size:12px;font-weight:600;line-height:1.35}
 html body .plan-term-toggle button{
   position:relative;z-index:1;border:0;background:transparent;border-radius:999px;min-height:32px;padding:0 8px;
   font:inherit;font-size:13px;font-weight:650;color:#8a7568;cursor:pointer;
@@ -10194,6 +10198,116 @@ html body .pass-card .account-submit{
   width:100%;min-height:52px;margin-top:10px;border-radius:16px;background:#ef8b2d;
   box-shadow:0 10px 22px rgba(239,139,45,.28);transition:transform .2s ease,box-shadow .2s ease;
 }
+html body .app-detail.listing .listing-viewer-stage{
+  position:relative;width:min(920px,calc(100vw - 32px));margin:0 auto;
+}
+html body dialog.hub-campaign-modal{
+  width:100%;max-width:100vw;height:100%;max-height:100dvh;padding:0;border:0;
+  background:transparent;color:inherit;overflow:hidden;
+}
+html body dialog.hub-campaign-modal[open]{display:grid;place-items:center}
+html body dialog.hub-campaign-modal::backdrop{background:rgba(12,22,38,.55);backdrop-filter:blur(10px)}
+html body .hub-campaign-backdrop{
+  position:fixed;inset:0;border:0;padding:0;margin:0;background:transparent;cursor:pointer;
+}
+html body .hub-campaign-sheet{
+  position:relative;z-index:1;width:min(400px,calc(100vw - 28px));
+  max-height:calc(100dvh - 24px);margin:12px auto;padding:0 0 14px;
+  display:grid;justify-items:stretch;gap:0;background:#fff;border-radius:26px;
+  overflow:hidden;box-shadow:0 24px 50px rgba(16,39,70,.22);
+  transform:translateY(12px) scale(.98);opacity:0;
+}
+html body dialog.hub-campaign-modal.is-in .hub-campaign-sheet{
+  animation:hub-campaign-in .45s cubic-bezier(.22,1,.36,1) both;
+}
+html body .hub-campaign-x{
+  position:absolute;top:10px;right:10px;z-index:4;width:36px;height:36px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.82);color:#163056;font-size:22px;line-height:1;cursor:pointer;
+  backdrop-filter:blur(6px);transition:transform .2s ease,background .2s ease;
+}
+html body .hub-campaign-x:hover,html body .hub-campaign-x:active{transform:scale(.94);background:#ffe7cc}
+html body .hub-campaign-hero{
+  position:relative;isolation:isolate;display:grid;place-items:end center;
+  min-height:148px;padding:18px 16px 28px;overflow:hidden;
+  background:
+    radial-gradient(circle at 18% 18%,rgba(255,255,255,.55),transparent 42%),
+    radial-gradient(circle at 82% 12%,rgba(255,255,255,.35),transparent 38%),
+    linear-gradient(180deg,#ffe7cc 0%,#ffd7ae 58%,#f6efe6 100%);
+}
+html body .hub-campaign-glow{
+  position:absolute;left:50%;bottom:18px;z-index:0;width:150px;height:70px;
+  transform:translateX(-50%);border-radius:50%;
+  background:radial-gradient(ellipse,rgba(239,139,45,.34),transparent 70%);
+  filter:blur(2px);pointer-events:none;
+}
+html body .hub-campaign-cast{
+  position:relative;z-index:2;margin:0;width:118px;display:grid;place-items:center;
+  filter:drop-shadow(0 14px 18px rgba(42,22,8,.18));
+}
+html body .hub-campaign-cast img,
+html body .hub-campaign-cast video{
+  width:100%;height:auto;display:block;object-fit:contain;object-position:center bottom;
+}
+html body dialog.hub-campaign-modal.is-in .hub-campaign-cast{
+  animation:hub-campaign-pop .55s .06s cubic-bezier(.22,1,.36,1) both;
+}
+html body dialog.hub-campaign-modal.is-in .hub-campaign-cast img,
+html body dialog.hub-campaign-modal.is-in .hub-campaign-cast video{
+  animation:hub-campaign-bob 2.8s .55s ease-in-out infinite;
+}
+html body .hub-campaign-wave{
+  position:absolute;left:-8%;bottom:-1px;z-index:1;width:116%;height:42px;display:block;pointer-events:none;
+}
+html body .hub-campaign-wave path{fill:#fff}
+html body .hub-campaign-wave-a{opacity:.55;animation:hub-campaign-wave 9s ease-in-out infinite}
+html body .hub-campaign-wave-b{opacity:1;height:36px;animation:hub-campaign-wave 7s ease-in-out infinite reverse}
+html body .hub-campaign-sheet .ui-icon{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+html body .hub-campaign-body{width:100%;display:grid;gap:7px;text-align:center;padding:4px 18px 0;box-sizing:border-box}
+html body .hub-campaign-kicker{margin:0;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#c56a12;font-weight:750}
+html body .hub-campaign-body h2{margin:0;font-size:22px;line-height:1.15;letter-spacing:-.04em;color:#163056}
+html body .hub-campaign-lead{margin:0;color:#5c6b80;font-size:13.5px;line-height:1.4}
+html body .hub-campaign-perks{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
+html body .hub-campaign-perks li{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:8px 10px;
+  border-radius:12px;background:#faf6f1;color:#2a1608;font-size:12.5px;font-weight:650;line-height:1.3;
+}
+html body .hub-campaign-perks svg{width:16px;height:16px;flex:none;color:#ef8b2d}
+html body .hub-campaign-meta{display:grid;grid-template-columns:1.2fr .8fr;gap:8px;margin:4px 0 0;text-align:left}
+html body .hub-campaign-meta div{padding:10px 12px;border-radius:14px;background:#f6f8fc}
+html body .hub-campaign-meta dt{
+  margin:0 0 4px;display:flex;align-items:center;gap:5px;
+  font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#7a8aa1;font-weight:750;
+}
+html body .hub-campaign-meta dt svg{width:13px;height:13px}
+html body .hub-campaign-meta dd{margin:0;font-size:14px;font-weight:700;color:#163056}
+html body .hub-campaign-quota dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+html body .hub-campaign-quota strong{font-size:16px}
+html body .hub-campaign-quota span{font-weight:550;color:#7a8aa1}
+html body .hub-campaign-bar{flex:1 1 100%}
+html body .hub-campaign-bar{
+  display:block;height:4px;border-radius:99px;background:#e4ebf4;overflow:hidden;
+}
+html body .hub-campaign-bar i{
+  display:block;height:100%;width:var(--fill,8%);border-radius:inherit;background:#ef8b2d;
+  transform:scaleX(0);transform-origin:left center;
+}
+html body dialog.hub-campaign-modal.is-in .hub-campaign-bar i{
+  animation:hub-campaign-bar .7s .28s cubic-bezier(.22,1,.36,1) both;
+}
+html body .hub-campaign-actions{display:grid;gap:6px;margin-top:6px}
+html body .hub-campaign-actions .primary-button{
+  width:100%;min-height:48px;justify-content:center;gap:8px;border-radius:14px;background:#ef8b2d;
+  box-shadow:0 10px 20px rgba(239,139,45,.28);transition:transform .2s ease;
+}
+html body .hub-campaign-actions .primary-button svg{width:16px;height:16px}
+html body .hub-campaign-actions .primary-button:hover,
+html body .hub-campaign-actions .primary-button:active{transform:scale(.985)}
+html body .hub-campaign-actions .text-button{justify-self:center;min-height:32px;color:#7a8aa1;font-size:13px}
+@keyframes hub-campaign-in{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes hub-campaign-pop{from{opacity:0;transform:translateY(18px) scale(.86)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes hub-campaign-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes hub-campaign-wave{0%,100%{transform:translateX(0)}50%{transform:translateX(-4%)}}
+@keyframes hub-campaign-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 html body .pass-card .account-submit:hover,html body .pass-card .account-submit:active{transform:scale(.985)}
 @media (max-width:760px){
   html body.pass-page{padding-bottom:110px!important}
@@ -10214,7 +10328,42 @@ html body .pass-card .account-submit:hover,html body .pass-card .account-submit:
   }
   html body .pass-card .pass-form{padding:30px 16px 18px}
   html body .pass-card .pass-form input{min-height:48px}
+  html body .app-detail.listing .listing-viewer{
+    width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;
+  }
+  html body .app-detail.listing .listing-viewer-stage{
+    width:100%;height:100%;max-width:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));box-sizing:border-box;
+  }
+  html body .app-detail.listing .listing-viewer img{
+    width:100%;max-width:100%;max-height:min(70dvh,calc(100dvh - 100px));border-radius:12px;
+  }
+  html body .app-detail.listing .listing-viewer-x{position:fixed;top:max(10px, env(safe-area-inset-top));right:10px}
+  html body .app-detail.listing .listing-viewer-nav.is-prev{left:6px}
+  html body .app-detail.listing .listing-viewer-nav.is-next{right:6px}
+  html body .hub-campaign-sheet{
+    width:min(100%,calc(100vw - 20px));max-height:calc(100dvh - 16px);
+    padding:0 0 10px;border-radius:22px;overflow:hidden;
+  }
+  html body .hub-campaign-hero{min-height:128px;padding:14px 14px 24px}
+  html body .hub-campaign-cast{width:104px}
+  html body .hub-campaign-wave{height:36px}
+  html body .hub-campaign-wave-b{height:30px}
+  html body .hub-campaign-body{gap:6px;padding:2px 14px 0}
+  html body .hub-campaign-body h2{font-size:20px}
+  html body .hub-campaign-lead{font-size:13px}
+  html body .hub-campaign-perks li{padding:7px 8px;font-size:12px}
+  html body .hub-campaign-meta{gap:6px}
+  html body .hub-campaign-meta div{padding:8px 10px}
+  html body .hub-campaign-actions .primary-button{min-height:46px}
 }
 @media (prefers-reduced-motion:reduce){
   html body .pass-back,html body .pass-card .account-submit,html body .pass-card .pass-form input{transition:none}
+  html body dialog.hub-campaign-modal.is-in .hub-campaign-sheet,
+  html body dialog.hub-campaign-modal.is-in .hub-campaign-cast,
+  html body dialog.hub-campaign-modal.is-in .hub-campaign-cast img,
+  html body dialog.hub-campaign-modal.is-in .hub-campaign-cast video,
+  html body dialog.hub-campaign-modal.is-in .hub-campaign-bar i,
+  html body .hub-campaign-wave-a,
+  html body .hub-campaign-wave-b{animation:none;opacity:1;transform:none}
 }

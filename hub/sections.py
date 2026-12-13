@@ -1,12 +1,15 @@
 """Sections composées à la main et offres de visibilité."""
 
 from datetime import timedelta
+import uuid
 
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
-from hub.models import Application, BoostOffer, HomeSection, SectionApp
+from hub.models import Application, BoostOffer, BoostOrder, HomeSection, SectionApp
 
 
 def live_filter():
@@ -49,6 +52,31 @@ def unplace(entry):
     if slug == "notre-selection":
         still = SectionApp.objects.filter(section__slug="notre-selection", application_id=application_id).filter(live_filter()).exists()
         Application.objects.filter(pk=application_id).update(is_premium=still)
+
+
+def grant_free_boost(application, user, offer):
+    if application.submitted_by_id != user.pk or application.status != Application.Status.PUBLISHED:
+        raise ValidationError("Seule une application publiée par vous peut être mise en avant.")
+    if application.plan_code != "croissance":
+        raise ValidationError("Les boosts offerts sont réservés à l'offre Croissance.")
+    if not offer.is_active:
+        raise ValidationError("Cette offre n'est pas disponible.")
+    with transaction.atomic():
+        locked = Application.objects.select_for_update().get(pk=application.pk)
+        if locked.free_boosts_left() < 1:
+            raise ValidationError("Les 2 boosts offerts de ce mois sont déjà utilisés.")
+        order = BoostOrder.objects.create(
+            application=locked,
+            user=user,
+            offer=offer,
+            amount=0,
+            reference=f"HUB-{uuid.uuid4().hex.upper()}",
+            status=BoostOrder.Status.SUCCESS,
+            verified_at=timezone.now(),
+            verification_message="Boost offert inclus dans Croissance.",
+        )
+        activate_boost(order)
+        return order
 
 
 def activate_boost(order):

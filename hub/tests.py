@@ -537,8 +537,11 @@ class CatalogueTests(HubTestCase):
         self.assertEqual(dup.status_code, 200)
         self.assertFalse(User.objects.filter(username="autre_compte").exists())
         # Connexion possible par numéro de téléphone (format local ou +241)
-        login_phone = self.client.post("/compte/login/", {"username": "074123456", "password": "LongMotDePasseInattendu789!"})
+        login_phone = self.client.post("/compte/login/", {
+            "username": "074123456", "password": "LongMotDePasseInattendu789!", "next": "/?recherche=1",
+        })
         self.assertEqual(login_phone.status_code, 302)
+        self.assertEqual(login_phone["Location"], reverse("hub:dashboard"))
         dash = self.client.get(reverse("hub:dashboard"))
         self.assertContains(dash, "(+241) 074 12 34 56")
         self.client.logout()
@@ -564,12 +567,25 @@ class CatalogueTests(HubTestCase):
         self.assertNotContains(signup_page, 'name="email"')
     def test_login_modal_fragment_and_home_dialog(self):
         home = self.client.get("/")
+        self.assertContains(home, 'id="hub-campaign-modal"')
+        self.assertContains(home, "Rends-la visible aux Gabonais.")
+        self.assertContains(home, "Tu as créé une Application ?")
+        self.assertContains(home, "1000 FCFA seulement")
+        self.assertContains(home, "visibilité sur nos réseaux")
+        self.assertContains(home, " / 50")
+        self.assertContains(home, "31 Jan 2027")
+        self.assertContains(home, "Réserver ma place")
+        dismiss = self.client.post(reverse("hub:campaign-dismiss"), {"id": Advertisement.objects.get(placement="modal").pk, "skin": "5"})
+        self.assertEqual(dismiss.status_code, 200)
+        self.assertIn("hub_campaign", dismiss.cookies)
+        again = self.client.get("/")
+        self.assertNotContains(again, 'id="hub-campaign-modal"')
         self.assertContains(home, 'id="hub-auth"')
         self.assertContains(home, "is-guest")
         modal = self.client.get("/compte/login/", {"modal": "1"})
         self.assertContains(modal, "Connexion")
         self.assertContains(modal, "Inscription")
-        self.assertContains(modal, 'class="auth-card"')
+        self.assertContains(modal, "auth-card")
         self.assertContains(modal, 'data-auth-tab="signup"')
         self.assertNotContains(modal, 'class="skip-link"')
         signup_modal = self.client.get("/compte/login/", {"modal": "1", "tab": "signup"})
@@ -710,7 +726,7 @@ class PaymentTests(HubTestCase):
         page = self.client.get(reverse("hub:submission", args=[self.app.public_id]))
         self.assertContains(page, "Découverte")
         self.assertContains(page, "Croissance")
-        self.assertContains(page, "Leader")
+        self.assertContains(page, "Ndoss")
         self.assertContains(page, "Vous relirez la fiche avant de continuer.")
         from .models import ListingPlan
         plan = ListingPlan.objects.get(code="croissance")
@@ -722,7 +738,10 @@ class PaymentTests(HubTestCase):
         self.assertIn(quote("FCFA/an"), chosen["Location"])
         self.app.refresh_from_db()
         self.assertEqual(self.app.plan_code, "croissance")
-        self.assertContains(page, "Offre 3 mois ou annuel")
+        self.assertContains(page, "1 mois, 3 mois ou annuel")
+        self.assertContains(page, "Fiche enrichie et possibilité de booster la visibilité de votre app")
+        self.assertContains(page, "Arrêt automatique à l'échéance.")
+        self.assertContains(page, "vous arrêtez quand vous voulez")
     def test_forged_checkout_amount_ignored(self):
         self.client.force_login(self.user)
         with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test"})) as init:
@@ -739,6 +758,45 @@ class PaymentTests(HubTestCase):
         self.app.refresh_from_db()
         self.assertEqual(self.app.plan_code, "decouverte")
         self.assertEqual(self.app.fee_amount, 10000)
+        self.assertEqual(Payment.objects.get().term_days, 425)
+    def test_checkout_charges_a_unique_month(self):
+        from .models import ListingPlan
+        HubAppearance.objects.create(pioneer_enabled=False)
+        plan = ListingPlan.objects.get(code="decouverte")
+        self.client.force_login(self.user)
+        with patch("hub.payments.services.singpay_service.init_payment", return_value=(True, {"payment_url": "https://gateway.singpay.ga/pay/test"})) as init:
+            self.client.post(reverse("hub:checkout", args=[self.app.public_id]), {"accept": "yes", "plan": plan.pk, "billing": "month"})
+        self.assertEqual(init.call_args.kwargs["amount"], 2500)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.fee_amount, 2500)
+        self.assertEqual(Payment.objects.get().term_days, 30)
+    def test_quarter_subscription_includes_a_gift_month(self):
+        from .models import ListingPlan
+        plan = ListingPlan.objects.get(code="decouverte")
+        amount, days, per = plan.quote("quarter")
+        self.assertEqual(amount, plan.monthly_price)
+        self.assertEqual(days, 120)
+        self.assertEqual(per, "3 mois")
+        self.assertEqual(plan.quote("year")[1], 425)
+    def test_admin_can_assign_an_offered_app_to_a_creator(self):
+        offered = Application.objects.create(
+            name="Fiche à transférer", slug="fiche-a-transferer", category=self.category,
+            description="Une fiche créée par l'équipe.", website_url="https://example.com/transfert",
+            is_admin_added=True, status=Application.Status.PUBLISHED, submitted_by=self.admin, fee_amount=2000,
+        )
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:application", args=[offered.pk]))
+        self.assertContains(page, "Transférer au créateur")
+        response = self.client.post(reverse("console:application", args=[offered.pk]), {"action": "assign", "owner": self.user.pk})
+        self.assertEqual(response.status_code, 302)
+        offered.refresh_from_db()
+        self.assertEqual(offered.submitted_by, self.user)
+        self.assertFalse(offered.is_admin_added)
+        self.assertEqual(offered.status, Application.Status.DRAFT)
+        self.client.force_login(self.user)
+        follow = self.client.get(reverse("hub:submission", args=[offered.public_id]))
+        self.assertEqual(follow.status_code, 200)
+        self.assertContains(follow, "Choisissez votre option.")
     def test_console_offers_are_editable(self):
         from .models import ListingPlan
         self.client.force_login(self.admin)
@@ -755,6 +813,7 @@ class PaymentTests(HubTestCase):
             "audience": plan.audience,
             "annual_price": 26000,
             "monthly_price": plan.monthly_price,
+            "month_price": 2000,
             "app_limit": plan.app_limit,
             "perks": plan.perks,
             "badge": plan.badge,
@@ -909,6 +968,33 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertEqual(blocked.status_code, 503)
         self.assertFalse(blocked.json()["ok"])
         self.assertIn("message", blocked.json())
+
+    def test_croissance_includes_two_free_boosts_a_month(self):
+        from hub.models import BoostOffer, BoostOrder, ListingPlan, SectionApp
+        from hub.sections import grant_free_boost
+        self.app.status = Application.Status.PUBLISHED
+        self.app.plan_code = "croissance"
+        self.app.save(update_fields=["status", "plan_code", "updated_at"])
+        offer = BoostOffer.objects.get(code="vitrine")
+        first = grant_free_boost(self.app, self.user, offer)
+        second = grant_free_boost(self.app, self.user, offer)
+        self.assertEqual(first.amount, 0)
+        self.assertEqual(second.status, BoostOrder.Status.SUCCESS)
+        self.assertEqual(self.app.free_boosts_left(), 0)
+        self.assertTrue(SectionApp.objects.filter(application=self.app).exists())
+        with self.assertRaises(ValidationError):
+            grant_free_boost(self.app, self.user, offer)
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("hub:boost", args=[self.app.public_id]))
+        self.assertContains(page, "Payer 5000 FCFA")
+        self.assertEqual(ListingPlan.objects.get(code="leader").name, "Ndoss")
+        self.assertEqual(ListingPlan.objects.get(code="croissance").month_price, 5000)
+        self.assertEqual(ListingPlan.objects.get(code="croissance").monthly_price, 13000)
+        self.assertEqual(ListingPlan.objects.get(code="croissance").annual_price, 50000)
+        self.assertEqual(ListingPlan.objects.get(code="leader").month_price, 7500)
+        self.assertEqual(ListingPlan.objects.get(code="leader").monthly_price, 20000)
+        self.assertEqual(ListingPlan.objects.get(code="leader").annual_price, 75000)
+        self.assertEqual(ListingPlan.objects.get(code="decouverte").month_price, 2500)
 
     def test_admin_adds_and_retires_a_directory_filter(self):
         self.client.force_login(self.admin)
@@ -1128,3 +1214,12 @@ class SeoIndexTests(HubTestCase):
         self.assertContains(detail, "SoftwareApplication")
         self.assertContains(detail, "BreadcrumbList")
         self.assertContains(detail, "<h1>Application publique</h1>")
+
+    def test_gabomazone_listing_is_indexed_with_hub_context(self):
+        self.public.website_url = "https://ezango.gabomazone.com"
+        self.public.save(update_fields=["website_url"])
+        detail = self.client.get(self.public.get_absolute_url())
+        self.assertContains(detail, "Gabomazone")
+        self.assertContains(detail, "sameAs")
+        self.assertContains(detail, "ezango.gabomazone.com")
+        self.assertContains(detail, "WebPage")

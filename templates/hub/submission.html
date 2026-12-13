@@ -87,13 +87,15 @@
     </figure>
     <h3 class="plan-title">{% ui_icon plan.glyph %}<span>{{ plan.name }}</span></h3>
     <div class="plan-term" data-plan-term>
-      <p>Offre 3 mois ou annuel</p>
+      <p>1 mois, 3 mois ou annuel</p>
       <div class="plan-term-toggle is-quarter" role="group" aria-label="Durée de {{ plan.name }}">
+        <button type="button" data-bill="month" aria-pressed="false">1 mois</button>
         <button type="button" class="is-on" data-bill="quarter" aria-pressed="true">3 mois</button>
         <button type="button" data-bill="year" aria-pressed="false">annuel</button>
       </div>
     </div>
-    <p class="plan-price"><strong data-amount data-year-text="{{ plan.due|fcfa }}" data-quarter-text="{{ plan.quarter|fcfa }}">{{ plan.quarter|fcfa }}</strong> <span data-unit>/ 3 mois</span></p>
+    <p class="plan-price"><strong data-amount data-month-text="{{ plan.month|fcfa }}" data-year-text="{{ plan.due|fcfa }}" data-quarter-text="{{ plan.quarter|fcfa }}">{{ plan.quarter|fcfa }}</strong> <span data-unit>/ 3 mois</span></p>
+    <p class="plan-gift" data-gift data-month-text="Arrêt automatique à l'échéance." data-quarter-text="+ 1 mois offert · arrêt à l'échéance" data-year-text="+ 2 mois offerts · arrêt à l'échéance">+ 1 mois offert · arrêt à l'échéance</p>
     <ul>
       <li>{% if plan.app_limit == 1 %}1 application{% else %}Jusqu'à {{ plan.app_limit }} applications{% endif %}</li>
       {% for line in plan.highlights %}<li>{{ line }}</li>{% endfor %}
@@ -129,7 +131,7 @@
 </div>
 {% endif %}
 </div>
-<p class="track-note">Vous relirez la fiche avant de continuer.</p>
+<p class="track-note">Les abonnements s'arrêtent à l'échéance, vous arrêtez quand vous voulez. Un mois offert pour 3 mois, deux mois offerts pour un an. Vous relirez la fiche avant de continuer.</p>
 {% if not manual_mode and not singpay_ready %}<p class="fine-print">Le paiement sera disponible une fois les identifiants Paiement Mobile configurés par l'administrateur. Votre fiche est enregistrée.</p>{% endif %}
 {% endif %}
 </div>
@@ -154,18 +156,21 @@
       var toggle = box.querySelector(".plan-term-toggle");
       box.querySelectorAll("button").forEach(function (button) {
         button.addEventListener("click", function () {
-          var quarter = button.getAttribute("data-bill") === "quarter";
+          var bill = button.getAttribute("data-bill") || "quarter";
           if (toggle) {
-            toggle.classList.toggle("is-quarter", quarter);
-            toggle.classList.toggle("is-year", !quarter);
+            toggle.classList.remove("is-month", "is-quarter", "is-year");
+            toggle.classList.add(bill === "month" ? "is-month" : bill === "year" ? "is-year" : "is-quarter");
           }
           box.querySelectorAll("button").forEach(function (other) {
             other.classList.toggle("is-on", other === button);
             other.setAttribute("aria-pressed", other === button ? "true" : "false");
           });
-          amount.textContent = amount.getAttribute(quarter ? "data-quarter-text" : "data-year-text");
-          unit.textContent = quarter ? "/ 3 mois" : "/ an";
-          if (input) input.value = quarter ? "quarter" : "year";
+          var key = bill === "month" ? "data-month-text" : bill === "year" ? "data-year-text" : "data-quarter-text";
+          amount.textContent = amount.getAttribute(key);
+          unit.textContent = bill === "month" ? "/ mois" : bill === "year" ? "/ an" : "/ 3 mois";
+          if (input) input.value = bill === "month" ? "month" : bill === "year" ? "year" : "quarter";
+          var gift = card.querySelector("[data-gift]");
+          if (gift) gift.textContent = gift.getAttribute(key);
         });
       });
     });

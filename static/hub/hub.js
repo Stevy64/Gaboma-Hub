@@ -409,8 +409,14 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
       const node = source.content.firstElementChild.cloneNode(true);
       const name = spotlight.getAttribute('data-spotlight-name') || 'votre application';
       const action = spotlight.getAttribute('data-spotlight-action') || '';
+      const freeLeft = Number(spotlight.getAttribute('data-free-left') || 0);
       node.querySelectorAll('[data-spotlight-app]').forEach((el) => { el.textContent = name; });
       node.querySelectorAll('form').forEach((form) => { form.action = action; });
+      const freeNote = node.querySelector('[data-spotlight-free]');
+      if (freeNote && freeLeft > 0) {
+        freeNote.hidden = false;
+        freeNote.textContent = freeLeft + ' boost' + (freeLeft > 1 ? 's' : '') + ' offert' + (freeLeft > 1 ? 's' : '') + ' ce mois avec Croissance.';
+      }
       const pay = node.querySelector('.spotlight-pay');
       const ready = pay.querySelector('[data-pay-ok]');
       const showError = (text) => {
@@ -439,12 +445,25 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
           const article = choose.closest('.spotlight-offer');
           pay.querySelector('[data-pay-title]').textContent = article.dataset.offerTitle || '';
           pay.querySelector('[data-pay-text]').textContent = article.dataset.offerText || '';
-          pay.querySelector('[data-pay-price]').textContent = article.dataset.offerPrice || '';
           pay.querySelector('input[name="offer"]').value = article.dataset.offerId || '';
+          const freeField = pay.querySelector('[data-pay-free]');
           const payLabel = pay.querySelector('[data-pay-label]');
-          const payText = 'Payer ' + (article.dataset.offerAmount || '') + ' FCFA';
-          if (payLabel) payLabel.textContent = payText;
-          else pay.querySelector('[data-pay-submit]').textContent = payText;
+          const kicker = pay.querySelector('.spotlight-pay-kicker');
+          if (freeLeft > 0) {
+            if (freeField) freeField.value = '1';
+            if (kicker) kicker.textContent = 'Inclus';
+            pay.querySelector('[data-pay-price]').textContent = 'Boost offert · ' + (article.dataset.offerPrice || '');
+            const payText = 'Utiliser un boost offert';
+            if (payLabel) payLabel.textContent = payText;
+            else pay.querySelector('[data-pay-submit]').textContent = payText;
+          } else {
+            if (freeField) freeField.value = '';
+            if (kicker) kicker.textContent = 'Paiement';
+            pay.querySelector('[data-pay-price]').textContent = article.dataset.offerPrice || '';
+            const payText = 'Payer ' + (article.dataset.offerAmount || '') + ' FCFA';
+            if (payLabel) payLabel.textContent = payText;
+            else pay.querySelector('[data-pay-submit]').textContent = payText;
+          }
           openPay();
           return;
         }
@@ -466,6 +485,16 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
             headers: { 'X-Requested-With': 'fetch' },
           });
           const data = await response.json();
+          if (data.applied) {
+            pay.classList.remove('is-error');
+            pay.classList.add('is-ready');
+            if (ready) {
+              ready.hidden = false;
+              ready.textContent = 'Mise en avant activée.';
+            }
+            window.setTimeout(() => location.assign(data.redirect || location.href), 480);
+            return;
+          }
           if (data.checkout_url) {
             pay.classList.remove('is-error');
             pay.classList.add('is-ready');
@@ -2446,4 +2475,47 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     if (!closingDialog && index > 0) show(0, true);
   });
   show(index, true);
+})();
+
+/* Campagne publicitaire modale (admin → emplacement « modale »). Cookie de session signé. */
+(() => {
+  const dialog = document.getElementById('hub-campaign-modal');
+  if (!dialog || typeof dialog.showModal !== 'function') return;
+  const id = dialog.dataset.campaignId;
+  if (!id) return;
+  const form = document.getElementById('hub-campaign-seen');
+  const remember = () => {
+    if (!form) return;
+    const body = new FormData(form);
+    const url = dialog.dataset.campaignDismiss || form.action;
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(url, body);
+        return;
+      }
+    } catch (_) {}
+    fetch(url, { method: 'POST', body, credentials: 'same-origin', keepalive: true }).catch(() => {});
+  };
+  const close = () => {
+    if (dialog.open) dialog.close();
+  };
+  dialog.querySelectorAll('[data-campaign-close]').forEach((node) => node.addEventListener('click', close));
+  dialog.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target === dialog || target instanceof Element && target.classList.contains('hub-campaign-backdrop')) {
+      close();
+    }
+  });
+  dialog.addEventListener('close', () => {
+    dialog.classList.remove('is-in');
+    remember();
+  });
+  window.setTimeout(() => {
+    const auth = document.getElementById('hub-auth');
+    if (auth && !auth.hidden) return;
+    try {
+      dialog.showModal();
+      requestAnimationFrame(() => dialog.classList.add('is-in'));
+    } catch (_) {}
+  }, 700);
 })();

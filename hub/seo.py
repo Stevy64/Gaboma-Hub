@@ -127,8 +127,21 @@ def website_graph(description, image):
 def page_metadata(request, appearance, application=None):
     name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
     if application is not None:
-        title = clip(f"{application.name} · Gaboma Hub", 60)
-        description = clip(application.description, 160)
+        site_url = (getattr(application, "website_url", "") or "").strip()
+        zone_hint = "gabomazone" in site_url.lower() or "gaboma" in site_url.lower()
+        if zone_hint and site_url:
+            title = clip(f"{application.name} · Gaboma Hub & Gabomazone", 60)
+            description = clip(
+                f"{application.description} Retrouvez {application.name} sur Gaboma Hub, "
+                f"le répertoire des applications gabonaises, et sur {site_url}.",
+                160,
+            )
+        else:
+            title = clip(f"{application.name} · Gaboma Hub", 60)
+            description = clip(
+                f"{application.description} Fiche officielle sur Gaboma Hub, répertoire des applications gabonaises.",
+                160,
+            )
         image = default_share_image(appearance)
         if application.banner:
             image = media_url(application.banner.url)
@@ -147,7 +160,19 @@ def page_metadata(request, appearance, application=None):
         }
         if application.creator_name:
             software["author"] = {"@type": "Organization", "name": application.creator_name}
+        if site_url:
+            software["sameAs"] = site_url
+            if zone_hint:
+                software["keywords"] = f"{application.name}, Gaboma Hub, Gabomazone, application gabonaise"
         graph.extend([
+            {
+                "@type": "WebPage",
+                "name": title,
+                "description": description,
+                "url": url,
+                "isPartOf": {"@type": "WebSite", "name": "Gaboma Hub", "url": f"{public_base()}/"},
+                "about": software,
+            },
             software,
             {
                 "@type": "BreadcrumbList",

@@ -5,7 +5,7 @@
   <input type="hidden" name="action" value="{% if editing %}update{% else %}add{% endif %}">
   {% if editing %}<input type="hidden" name="ad" value="{{ editing.pk }}">{% endif %}
   <h2>{% if editing %}Modifier {{ editing.title }}{% else %}Nouvelle publicité{% endif %}</h2>
-  <p class="lead">Une image ou une vidéo est obligatoire. Sans nouveau fichier, le visuel déjà en place est conservé.</p>
+  <p class="lead">Pour le catalogue, une image ou une vidéo est obligatoire. Pour la modale plein écran, un message de campagne suffit (le visuel est optionnel).</p>
   {% include "console/_errors.html" %}
   <label for="{{ form.title.id_for_label }}">Titre</label>{{ form.title }}{{ form.title.errors }}
   <label for="{{ form.sponsor.id_for_label }}">Annonceur</label>{{ form.sponsor }}{{ form.sponsor.errors }}
@@ -19,6 +19,15 @@
     </div>
   </div>
   <label for="{{ form.target_url.id_for_label }}">Lien</label>{{ form.target_url }}{{ form.target_url.errors }}
+  <label for="{{ form.modal_lead.id_for_label }}">Message de campagne (modale)</label>{{ form.modal_lead }}{{ form.modal_lead.errors }}
+  <div class="pair">
+    <div>
+      <label for="{{ form.modal_quota.id_for_label }}">Objectif applications</label>{{ form.modal_quota }}{{ form.modal_quota.errors }}
+    </div>
+    <div>
+      <label for="{{ form.modal_deadline.id_for_label }}">Date limite</label>{{ form.modal_deadline }}{{ form.modal_deadline.errors }}
+    </div>
+  </div>
   <span class="field-label">Visuel</span>
   <label class="drop" {% if editing and editing.image %}data-current="{{ editing.image.url }}"{% endif %}>{{ form.image }}</label>
   {{ form.image.errors }}

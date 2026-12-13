@@ -237,6 +237,12 @@ class HeroStatisticsTests(TestCase):
         self.assertEqual(self.client.get('/?tri=rating').context['visitor_count'],1)
         self.assertEqual(Client().get('/').context['visitor_count'],2)
         self.assertEqual(HubVisitor.objects.count(),2)
+        # Même session Django sans cookie visiteur : pas de doublon.
+        lonely = Client()
+        lonely.get('/')
+        lonely.cookies.pop('hub_visitor', None)
+        lonely.get('/?tri=name')
+        self.assertEqual(HubVisitor.objects.count(),3)
 
     def test_only_published_apps_with_links_are_available(self):
         from hub.models import Application, Category

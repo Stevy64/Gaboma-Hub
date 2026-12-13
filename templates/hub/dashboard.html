@@ -86,7 +86,7 @@
             {% ui_icon 'chevron-right' %}
           </a>
           {% if app.status == "published" and boost_offers %}
-          <button type="button" class="studio-spotlight" data-spotlight data-spotlight-name="{{ app.name }}" data-spotlight-action="{% url 'hub:boost' app.public_id %}">
+          <button type="button" class="studio-spotlight" data-spotlight data-spotlight-name="{{ app.name }}" data-spotlight-action="{% url 'hub:boost' app.public_id %}" data-free-left="{{ app.free_boosts_left }}">
             <span class="studio-spotlight-ico" aria-hidden="true">{% ui_icon 'rocket' %}</span>
             <span>Booster</span>
           </button>
@@ -119,6 +119,7 @@
               <img src="{% static 'hub/images/gaboma-welcome-creator.png' %}?v=20261207-mascot" alt="" width="864" height="1152">
             </div>
             <p class="spotlight-lead">Faites voir <strong data-spotlight-app>votre application</strong> dès l'accueil.</p>
+            <p class="spotlight-free" data-spotlight-free hidden></p>
             <ul>
               <li>Elle rejoint les sections les plus regardées.</li>
               <li>Les consultations et les ouvertures montent pendant la durée choisie.</li>
@@ -155,6 +156,7 @@
               <form method="post" action="">
                 {% csrf_token %}
                 <input type="hidden" name="offer" value="">
+                <input type="hidden" name="free" value="" data-pay-free>
                 <button type="submit" data-pay-submit><span data-pay-label>Payer</span>{% ui_icon "cash" %}</button>
               </form>
               <button type="button" class="spotlight-pay-back" data-spotlight-pay-close>Retour aux offres</button>

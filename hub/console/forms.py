@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django import forms
+from django.contrib.auth import get_user_model
 
 from hub.forms import MultipleImageInput, ShowcaseField
 from hub.images import PublicImageField
@@ -65,7 +66,7 @@ class ListingPlanForm(Dressed, forms.ModelForm):
     class Meta:
         model = ListingPlan
         fields = [
-            "name", "pitch", "audience", "annual_price", "monthly_price",
+            "name", "pitch", "audience", "annual_price", "monthly_price", "month_price",
             "app_limit", "perks", "badge", "highlighted", "is_active",
         ]
         widgets = {
@@ -98,7 +99,11 @@ class AdForm(Dressed, forms.ModelForm):
 
     class Meta:
         model = Advertisement
-        fields = ["title", "sponsor", "section_title", "placement", "target_url", "image", "video", "is_active", "order"]
+        fields = [
+            "title", "sponsor", "section_title", "placement", "target_url",
+            "modal_lead", "modal_quota", "modal_deadline",
+            "image", "video", "is_active", "order",
+        ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -243,6 +248,21 @@ class ApplicationCreateForm(ColorChoiceMixin, Dressed, forms.ModelForm):
             from hub.console.actions import _unique_slug
             cleaned["slug"] = _unique_slug(cleaned["name"])
         return cleaned
+
+
+class AssignForm(Dressed, forms.Form):
+    """Transfert d'une fiche admin vers un créateur, qui devra la soumettre lui-même."""
+
+    owner = forms.ModelChoiceField(
+        queryset=get_user_model().objects.none(),
+        label="Créateur",
+        empty_label="Choisir un compte",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        User = get_user_model()
+        self.fields["owner"].queryset = User.objects.filter(is_active=True).order_by("username")
 
 
 class PhotoForm(Dressed, forms.ModelForm):

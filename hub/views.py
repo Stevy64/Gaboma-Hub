@@ -22,9 +22,9 @@ from .metrics import audience_chart, bump_daily
 from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SubmissionNotice, UserProfile
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
 from .ranking import for_you_order, plan_rank, ranked_ids
-from .sections import curated_ids
+from .sections import curated_ids, grant_free_boost
 from .seo import page_metadata
-from .visitors import visitor_stats, set_visitor_cookie
+from .visitors import CAMPAIGN_SKIN, mark_campaign_seen, visitor_stats, set_visitor_cookie
 from .payments.singpay import singpay_service
 
 CATALOGUE_PAGE_SIZE = 12
@@ -390,6 +390,9 @@ def prepare_auth_forms(login_form, signup_form):
 class HubLoginView(LoginView):
     template_name = "registration/login.html"
 
+    def get_success_url(self):
+        return reverse("hub:dashboard")
+
     def get_template_names(self):
         if self.request.GET.get("modal") == "1":
             return ["registration/login_modal.html"]
@@ -402,10 +405,8 @@ class HubLoginView(LoginView):
         return context
 
 def offer_quote(plan, appearance, billing):
-    """Tarif affiché : l'année, ou le tarif de 3 mois."""
-    if billing in {"quarter", "3mois"}:
-        return plan.quarter_due(), 90, "3 mois"
-    return plan.annual_price, 365, "an"
+    """Tarif et durée : 1 mois, 3 mois (+1 mois offert) ou un an (+2 mois offerts)."""
+    return plan.quote(billing)
 
 def _app_link(app):
     """Lien cliquable dans WhatsApp : la fiche publique si elle est en ligne, sinon la fiche admin."""
@@ -570,6 +571,7 @@ def submission(request, public_id):
     for plan in ListingPlan.objects.filter(is_active=True):
         plan.due = plan.annual_price
         plan.quarter = plan.quarter_due()
+        plan.month = plan.month_due()
         plan.glyph = {"decouverte": "compass", "croissance": "rocket", "leader": "shield"}.get(plan.code, "sparkles")
         plan.monthly_hint = max(1, plan.due // 12)
         plan.pioneer = ratio < 100
@@ -695,6 +697,19 @@ def boost_application(request, public_id):
     if request.method == "POST":
         wants_json = request.headers.get("X-Requested-With") == "fetch"
         offer = get_object_or_404(BoostOffer, pk=request.POST.get("offer"), is_active=True, price__gt=0)
+        if request.POST.get("free"):
+            try:
+                grant_free_boost(app, request.user, offer)
+            except ValidationError as exc:
+                message = " ".join(exc.messages)
+                if wants_json:
+                    return JsonResponse({"ok": False, "message": message}, status=400)
+                messages.error(request, message)
+                return redirect("hub:dashboard")
+            if wants_json:
+                return JsonResponse({"ok": True, "applied": True, "redirect": reverse("hub:dashboard")})
+            messages.success(request, "Votre application est mise en avant.")
+            return redirect("hub:dashboard")
         try:
             order = start_boost_checkout(app, request.user, offer)
         except PaymentUnavailable as exc:
@@ -716,13 +731,27 @@ def boost_application(request, public_id):
             return JsonResponse({"ok": False, "message": message}, status=503)
         messages.error(request, message)
         return redirect("hub:dashboard")
-    return render(request, "hub/boost.html", {"application": app, "offers": offers})
+    return render(request, "hub/boost.html", {"application": app, "offers": offers, "free_left": app.free_boosts_left()})
 
 @login_required
 @require_GET
 def boost_return(request, public_id):
     order = get_object_or_404(BoostOrder.objects.select_related("offer", "application"), public_id=public_id, user=request.user)
     return render(request, "hub/boost_return.html", {"order": order})
+
+@require_POST
+def dismiss_campaign(request):
+    """Enregistre en cookie de session que la modale campagne a été vue."""
+    campaign = (
+        Advertisement.live()
+        .filter(placement=Advertisement.Placement.MODAL, pk=request.POST.get("id"))
+        .first()
+    )
+    skin = (request.POST.get("skin") or CAMPAIGN_SKIN).strip()[:12] or CAMPAIGN_SKIN
+    response = JsonResponse({"ok": True})
+    if campaign:
+        mark_campaign_seen(response, campaign.pk, skin)
+    return response
 
 @login_required
 @require_GET
