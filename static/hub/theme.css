@@ -611,8 +611,11 @@ html body .app-card.compact-card .compact-body{
   padding-top:16px;
   padding-bottom:14px;
 }
-html body .app-card.compact-card .compact-identity h3{
+html body .app-card.compact-card .compact-identity h3,
+html body .app-card.compact-card .compact-identity h3 a{
   letter-spacing:-.02em;
+  font-weight:700;
+  color:#163056;
 }
 html body .app-card.compact-card .compact-category{
   display:inline-flex;
@@ -4973,6 +4976,13 @@ html body.is-filtered-results .search-results-meta{
   color:#5d6c80;
   font-weight:520;
 }
+html body.is-filtered-results .search-results-actions{
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:8px;
+}
+html body.is-filtered-results .search-results-all,
 html body.is-filtered-results .search-results-reset{
   flex:none;
   display:inline-flex;
@@ -4989,10 +4999,20 @@ html body.is-filtered-results .search-results-reset{
   text-decoration:none;
   transition:background .18s ease,border-color .18s ease,color .18s ease;
 }
-html body.is-filtered-results .search-results-reset:hover{
+html body.is-filtered-results .search-results-all{
   background:#163056;
   border-color:#163056;
   color:#fff;
+}
+html body.is-filtered-results .search-results-all:hover,
+html body.is-filtered-results .search-results-reset:hover{
+  background:#0f2744;
+  border-color:#0f2744;
+  color:#fff;
+}
+html body.is-filtered-results .search-results-reset:hover{
+  background:#163056;
+  border-color:#163056;
 }
 
 /* Grille de résultats (remplace totalement le carrousel horizontal) */
@@ -5030,14 +5050,17 @@ html body.is-filtered-results .stay-for-you #app-catalogue.app-grid.layout-grid.
   margin:24px 0!important;
 }
 
-/* Animation douce des nouvelles cartes chargées par le flux infini */
+/* Apparition des nouvelles cartes : opacite seule, sans translate (évite le rebond du scroll) */
 @keyframes hubFeedCardIn{
-  from{opacity:0;transform:translateY(14px)}
-  to{opacity:1;transform:none}
+  from{opacity:.35}
+  to{opacity:1}
 }
 html body .app-card.is-feed-entered{
-  animation:hubFeedCardIn .36s cubic-bezier(.22,1,.36,1) both;
+  animation:hubFeedCardIn .28s ease both;
   animation-delay:var(--feed-delay,0ms);
+}
+@media (prefers-reduced-motion:reduce){
+  html body .app-card.is-feed-entered{animation:none}
 }
 
 /* Sentinelle de chargement progressif + Skeleton cards */
@@ -5183,6 +5206,8 @@ html body .catalogue-feed-top[hidden]{display:none!important}
   html body.is-filtered-results .search-results-meta{
     font-size:12.5px;
   }
+  html body.is-filtered-results .search-results-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  html body.is-filtered-results .search-results-all,
   html body.is-filtered-results .search-results-reset{
     min-height:32px;
     padding:0 12px;
@@ -5207,8 +5232,8 @@ html body .catalogue-feed-top[hidden]{display:none!important}
     margin:20px auto 12px;
   }
   html body .catalogue-skeletons{
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
-    gap:16px 12px!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:14px 10px!important;
   }
   html body .catalogue-feed-end{
     padding:0 16px;
@@ -8525,13 +8550,18 @@ html body .journey-shots button{
 }
 
 /* Cartes icône, façon store : plus petites, surtout au téléphone. */
-html body.home-dual-mode .stay-more{
+html body.home-dual-mode .stay-more,
+html body.is-search-ocean .stay-more{
   display:inline-flex;align-items:center;justify-content:center;
-  flex:none;width:34px;height:34px;margin-left:12px;padding:0;
+  flex:none;margin-left:8px;width:32px;height:32px;padding:0;
   border-radius:50%;background:#eef3fb;color:#163056;text-decoration:none;
 }
-html body.home-dual-mode .stay-more .ui-icon{width:18px;height:18px}
-html body.home-dual-mode .stay-more:hover{background:#163056;color:#fff}
+html body.home-dual-mode .stay-more .ui-icon,
+html body.is-search-ocean .stay-more .ui-icon{
+  width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;
+}
+html body.home-dual-mode .stay-more:hover,
+html body.is-search-ocean .stay-more:hover{background:#163056;color:#fff}
 html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
 html body.home-dual-mode .stay-rail>.app-card.compact-card,
 html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
@@ -8570,7 +8600,8 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
   html body.is-filtered-results .stay-for-you #app-catalogue.app-grid.layout-grid.is-feed-grid{
     grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px 10px!important;
   }
-  html body.home-dual-mode .app-card.compact-card .compact-identity h3{font-size:12.5px!important}
+  html body.home-dual-mode .app-card.compact-card .compact-identity h3,
+  html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{font-size:12.5px!important;font-weight:700!important}
   html body.home-dual-mode .app-card.compact-card .compact-category{font-size:11px!important}
   /* Le catalogue ne réserve plus une grande tuile hors écran : sinon la rangée
      s'étire puis saute quand on arrive dessus. */
@@ -8623,12 +8654,18 @@ html body .app-card.compact-card .compact-cover.is-pending::after{
   html body [data-skeleton-rail].is-pending .compact-category{animation:none}
 }
 
-/* Recherche : les cartes hors écran restent en squelette jusqu'au défilement. */
-html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy{
-  content-visibility:auto;contain-intrinsic-size:auto 210px;
+/* Recherche : squelette hors écran sans content-visibility (évite les sauts de scroll). */
+html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover{
+  background:#e7edf5;
 }
-html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover{background:#e7edf5}
-html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover>*{visibility:hidden}
+html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover>img{
+  opacity:0;
+}
+html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
+  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+}
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3 a,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-category,
@@ -8637,6 +8674,13 @@ html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .com
   color:transparent!important;border-radius:6px;
   background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
   background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+}
+@media (prefers-reduced-motion:reduce){
+  html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover::after,
+  html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3,
+  html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-category{
+    animation:none;
+  }
 }
 
 /* Fiche application : image pleine largeur, texte calme. */
@@ -10129,14 +10173,30 @@ html body .plan-dot.is-on::before{width:18px;background:#163056}
   html body.submission-track .plan-dots{display:none}
 }
 html body .compact-cover{position:relative}
-html body .plan-mark{
-  display:inline-flex;align-items:center;width:fit-content;margin:0 0 6px;padding:3px 8px;
-  border-radius:999px;background:#163056;color:#fff;font-size:11px;font-weight:700;line-height:1.2;
+html body .app-badges{
+  display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;
 }
-html body .compact-cover .plan-mark{position:absolute;z-index:2;top:6px;left:6px;margin:0;font-size:10px}
+html body .compact-cover .app-badges{
+  position:absolute;z-index:2;top:6px;left:6px;right:6px;margin:0;pointer-events:none;
+}
+html body .plan-mark{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;margin:0;padding:0;
+  border-radius:50%;background:#163056;color:#fff;line-height:1;
+  box-shadow:0 1px 2px rgba(15,23,42,.2);
+}
+html body .plan-mark .ui-icon{
+  width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.1;
+}
+html body .compact-cover .plan-mark{width:20px;height:20px}
+html body .compact-cover .plan-mark .ui-icon{width:11px;height:11px}
 html body .plan-mark-decouverte{background:#8a5a32}
 html body .plan-mark-croissance{background:#ef8b2d}
 html body .plan-mark-leader{background:#163056}
+html body .plan-mark-boost{background:#0f766e}
+html body .studio-app-copy .app-badges{margin-top:6px}
+html body .studio-app-copy .plan-mark{width:20px;height:20px}
+html body .studio-app-copy .plan-mark .ui-icon{width:11px;height:11px}
 html body .compact-cover.color-white,
 html body .app-preview-slide.color-white,
 html body .app-preview.is-quiet .app-preview-gallery-wrap.color-white,

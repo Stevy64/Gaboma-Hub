@@ -7,7 +7,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.db.models import Q, Avg, Count, F, Sum
+from django.db.models import Q, Avg, Count, Exists, F, OuterRef, Sum
 from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
 from .metrics import audience_chart, bump_daily
-from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SubmissionNotice, UserProfile
+from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SectionApp, SubmissionNotice, UserProfile
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
 from .ranking import for_you_order, plan_rank, ranked_ids
 from .sections import curated_ids, grant_free_boost
@@ -36,9 +36,16 @@ def published_apps():
 
 def with_card_stats(apps):
     visible = Q(reviews__is_visible=True)
+    live_boost = SectionApp.objects.filter(application_id=OuterRef("pk"), ends_at__gt=timezone.now())
     return apps.annotate(
         average_rating=Avg("reviews__rating", filter=visible),
-        review_count=Count("reviews", filter=visible))
+        review_count=Count("reviews", filter=visible),
+        is_boosted_flag=Exists(live_boost),
+    )
+
+def with_studio_boost(apps):
+    live_boost = SectionApp.objects.filter(application_id=OuterRef("pk"), ends_at__gt=timezone.now())
+    return apps.annotate(is_boosted_flag=Exists(live_boost))
 
 def catalogue_filters(request, apps):
     query = request.GET.get("q", "").strip()[:120]
@@ -464,7 +471,7 @@ def dashboard(request):
             if photo_form.is_valid():
                 photo_form.save()
                 return redirect(f"{reverse('hub:dashboard')}?vue=compte")
-    base = (
+    base = with_studio_boost(
         Application.objects.filter(submitted_by=request.user)
         .select_related("category")
         .annotate(

@@ -593,6 +593,15 @@ class CatalogueTests(HubTestCase):
         self.assertNotContains(modal, 'class="skip-link"')
         signup_modal = self.client.get("/compte/login/", {"modal": "1", "tab": "signup"})
         self.assertContains(signup_modal, 'data-auth-mode="signup"')
+    def test_home_rails_offer_voir_tout_to_full_pool(self):
+        page = self.client.get("/")
+        self.assertContains(page, 'aria-label="Voir tout le catalogue"')
+        self.assertContains(page, "stay-more")
+        self.assertContains(page, "?tri=for_you#applications")
+        pool = self.client.get("/", {"tri": "for_you"})
+        self.assertTrue(pool.context["is_filtered"])
+        self.assertContains(pool, "is-feed-grid")
+        self.assertContains(pool, "Toutes les applications")
     def test_console_ads_exposes_campaign_popup_settings(self):
         campaign = Advertisement.objects.get(placement="modal")
         self.client.force_login(self.admin)
@@ -1058,6 +1067,61 @@ class ManagedShowcaseTests(HubTestCase):
         self.assertEqual(ListingPlan.objects.get(code="leader").monthly_price, 20000)
         self.assertEqual(ListingPlan.objects.get(code="leader").annual_price, 75000)
         self.assertEqual(ListingPlan.objects.get(code="decouverte").month_price, 2500)
+
+    def test_cards_show_plan_and_boost_badges_only(self):
+        from hub.models import BoostOffer
+        from hub.sections import grant_free_boost
+        plain = Application.objects.create(
+            name="App Découverte",
+            slug="app-decouverte-badge",
+            category=self.category,
+            description="Sans badge plan.",
+            website_url="https://example.com/decouverte",
+            is_admin_added=True,
+            status=Application.Status.PUBLISHED,
+            plan_code="decouverte",
+        )
+        growth = Application.objects.create(
+            name="App Croissance",
+            slug="app-croissance-badge",
+            category=self.category,
+            description="Badge Croissance.",
+            website_url="https://example.com/croissance",
+            is_admin_added=True,
+            status=Application.Status.PUBLISHED,
+            plan_code="croissance",
+            submitted_by=self.user,
+        )
+        leader = Application.objects.create(
+            name="App Ndoss",
+            slug="app-ndoss-badge",
+            category=self.category,
+            description="Badge Ndoss.",
+            website_url="https://example.com/ndoss",
+            is_admin_added=True,
+            status=Application.Status.PUBLISHED,
+            plan_code="leader",
+        )
+        grant_free_boost(growth, self.user, BoostOffer.objects.get(code="vitrine"))
+        home = self.client.get("/", {"tri": "for_you"})
+        self.assertContains(home, 'plan-mark-croissance')
+        self.assertContains(home, 'aria-label="Croissance"')
+        self.assertContains(home, 'plan-mark-leader')
+        self.assertContains(home, 'aria-label="Ndoss"')
+        self.assertContains(home, 'plan-mark-boost')
+        self.assertContains(home, 'aria-label="Boost"')
+        self.assertNotContains(home, 'plan-mark-decouverte')
+        self.assertNotContains(home, 'plan-mark-leader">Ndoss')
+        self.assertFalse(plain.subscription_mark)
+        self.assertEqual(growth.subscription_mark, "Croissance")
+        self.assertEqual(leader.subscription_mark, "Ndoss")
+        self.assertTrue(growth.is_boosted)
+        self.client.force_login(self.user)
+        space = self.client.get(reverse("hub:dashboard"))
+        self.assertContains(space, 'plan-mark-croissance')
+        self.assertContains(space, 'aria-label="Croissance"')
+        self.assertContains(space, 'plan-mark-boost')
+        self.assertContains(space, 'aria-label="Boost"')
 
     def test_admin_adds_and_retires_a_directory_filter(self):
         self.client.force_login(self.admin)

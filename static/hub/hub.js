@@ -782,35 +782,90 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   card.addEventListener('pointercancel', endDrag);
 })();
 
-// Résultats de recherche : les cartes hors écran attendent d'approcher avant de s'afficher.
+// Logos des cartes : lever le squelette dès que l'image est prête.
+(() => {
+  const settleCover = (cover) => {
+    if (!cover || !cover.classList.contains('is-pending')) return;
+    const img = cover.querySelector('img');
+    const done = () => cover.classList.remove('is-pending');
+    if (!img) {
+      done();
+      return;
+    }
+    if (!img.getAttribute('src') && !img.dataset.lazySrc) {
+      done();
+      return;
+    }
+    if (img.getAttribute('src') && img.complete && img.naturalWidth > 0) {
+      done();
+      return;
+    }
+    if (img.getAttribute('src') && img.complete && img.naturalWidth === 0) {
+      done();
+      return;
+    }
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+  };
+  const settleAll = (root = document) => {
+    (root.querySelectorAll ? root : document)
+      .querySelectorAll('.compact-cover.is-pending')
+      .forEach(settleCover);
+  };
+  window.hubSettleCovers = settleAll;
+  settleAll();
+})();
+
+// Résultats : skeleton hors écran, puis révélation propre à l'approche.
 (() => {
   const grid = document.querySelector('#app-catalogue.is-feed-grid');
   if (!grid || !('IntersectionObserver' in window)) return;
+  const reveal = (card) => {
+    card.querySelectorAll('img[data-lazy-src]').forEach((img) => {
+      if (!img.getAttribute('src')) img.src = img.dataset.lazySrc;
+      img.removeAttribute('data-lazy-src');
+    });
+    card.classList.remove('is-lazy');
+    card.querySelectorAll('.compact-cover.is-pending').forEach((cover) => {
+      const img = cover.querySelector('img');
+      if (!img) {
+        cover.classList.remove('is-pending');
+        return;
+      }
+      const done = () => cover.classList.remove('is-pending');
+      if (img.complete && img.naturalWidth > 0) done();
+      else {
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      }
+    });
+  };
   const observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (!entry.isIntersecting) return;
-      const card = entry.target;
-      card.querySelectorAll('img[data-lazy-src]').forEach((img) => {
-        if (!img.getAttribute('src')) img.src = img.dataset.lazySrc;
-        img.removeAttribute('data-lazy-src');
-      });
-      card.classList.remove('is-lazy');
-      observer.unobserve(card);
+      reveal(entry.target);
+      observer.unobserve(entry.target);
     });
-  }, { rootMargin: '280px 0px' });
+  }, { rootMargin: '360px 0px', threshold: 0.01 });
   const arm = (root) => {
-    (root || grid).querySelectorAll('.app-card:not([data-lazy-armed])').forEach((card) => {
+    const scope = root || grid;
+    scope.querySelectorAll('.app-card:not([data-lazy-armed])').forEach((card) => {
       card.dataset.lazyArmed = '1';
       const box = card.getBoundingClientRect();
-      const near = box.top < window.innerHeight + 280 && box.bottom > -40;
-      if (near) return;
-      card.querySelectorAll('img[src]').forEach((img) => {
+      const near = box.top < window.innerHeight + 360 && box.bottom > -80;
+      if (near) {
+        reveal(card);
+        return;
+      }
+      card.querySelectorAll('.compact-cover img[src]').forEach((img) => {
         img.dataset.lazySrc = img.getAttribute('src');
         img.removeAttribute('src');
+        img.removeAttribute('loading');
       });
       card.classList.add('is-lazy');
       observer.observe(card);
     });
+    if (window.hubSettleCovers) window.hubSettleCovers(scope);
   };
   window.hubArmLazyCards = arm;
   arm(grid);
@@ -878,12 +933,13 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
         if (key && seenKeys.has(key)) return;
         if (key) seenKeys.add(key);
         item.classList.add('is-feed-entered');
-        item.style.setProperty('--feed-delay', `${Math.min(idx * 35, 240)}ms`);
+        item.style.setProperty('--feed-delay', `${Math.min(idx * 18, 100)}ms`);
         idx += 1;
         frag.append(item);
       });
       grid.append(frag);
       if (window.hubArmLazyCards) window.hubArmLazyCards(grid);
+      else if (window.hubSettleCovers) window.hubSettleCovers(grid);
       pagesLoaded += 1;
       next = box.querySelector('.catalogue-meta')?.dataset.next || '';
       updateMeta();
@@ -1671,19 +1727,33 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     const ocean = document.body.classList.contains('is-search-ocean');
     const filtered = document.body.classList.contains('is-filtered-results');
     const delta = y - lastY;
+    // En mode piscine (résultats filtrés), hystérésis large : évite le "rebond"
+    // de la barre de recherche à chaque micro-scroll / chargement de page.
+    if (filtered) {
+      if (document.body.classList.contains('is-stay-search-open')) {
+        lastY = y;
+        intent = 0;
+        return;
+      }
+      if (y <= 10) setCompact(false);
+      else if (y > 72) setCompact(true);
+      lastY = y;
+      intent = 0;
+      return;
+    }
     if (isPhone()) {
       if (document.body.classList.contains('is-stay-search-open')) {
         lastY = y;
         intent = 0;
         return;
       }
-      if (!ocean && !filtered) {
+      if (!ocean) {
         setCompact(false);
       } else if (y <= 16) {
         setCompact(false);
       } else if (performance.now() > lockUntil) {
-        if (y > 42 && (intent > 0 || delta > 6)) setCompact(true);
-        else if (intent < 0 || delta < -8) setCompact(false);
+        if (y > 56 && (intent > 0 || delta > 8)) setCompact(true);
+        else if (intent < 0 || delta < -12) setCompact(false);
       }
       lastY = y;
       intent = 0;
@@ -1699,11 +1769,8 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     const stuck = dock.getBoundingClientRect().top <= 1;
     const jumped = Math.abs(delta) > 280 && !intent;
     const dir = intent || (!jumped && delta > 10 ? 1 : !jumped && delta < -10 ? -1 : 0);
-    if (filtered && y <= 14) {
-      setCompact(false);
-    } else if (performance.now() > lockUntil) {
-      if (filtered && y > 40 && (dir > 0 || delta > 6)) setCompact(true);
-      else if (wasStuck && stuck && dir > 0) setCompact(true);
+    if (performance.now() > lockUntil) {
+      if (wasStuck && stuck && dir > 0) setCompact(true);
       else if (dir < 0) setCompact(false);
     }
     wasStuck = stuck;

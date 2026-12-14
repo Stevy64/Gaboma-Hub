@@ -76,6 +76,7 @@
             <div class="studio-app-copy">
               <h3>{{ app.name }}</h3>
               <p>{{ app.category.name }}</p>
+              {% include 'hub/_app_badges.html' with app=app %}
             </div>
             <span class="studio-status status-{{ app.status }}">{{ app.get_status_display }}</span>
             <ul class="studio-stats">
@@ -217,6 +218,7 @@
             <div class="studio-app-copy">
               <h3>{{ app.name }}</h3>
               <p>Fiche publique</p>
+              {% include 'hub/_app_badges.html' with app=app %}
             </div>
             <span class="studio-status status-published">Publiée</span>
             <ul class="studio-stats">

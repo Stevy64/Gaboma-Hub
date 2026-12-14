@@ -446,10 +446,11 @@ class Application(models.Model):
     def __str__(self): return self.name
 
     def subscription_badge(self, short=False):
+        # Cartes : seuls Croissance et Ndoss portent un badge. Découverte reste sans marque.
         labels = {
-            "decouverte": ("Découverte", "Découverte"),
+            "decouverte": ("Découverte", ""),
             "croissance": ("Croissance", "Croissance"),
-            "leader": ("Éditeur vérifié", "Vérifié"),
+            "leader": ("Éditeur vérifié", "Ndoss"),
         }
         full, tiny = labels.get(self.plan_code or "", ("", ""))
         return tiny if short else full
@@ -457,6 +458,15 @@ class Application(models.Model):
     @property
     def subscription_mark(self):
         return self.subscription_badge(short=True)
+
+    @property
+    def is_boosted(self):
+        """True tant qu'une mise en avant payée/offerte est encore active."""
+        if hasattr(self, "is_boosted_flag"):
+            return bool(self.is_boosted_flag)
+        if not self.pk:
+            return False
+        return self.section_entries.filter(ends_at__gt=timezone.now()).exists()
 
     def plan_inclusions(self):
         return {
