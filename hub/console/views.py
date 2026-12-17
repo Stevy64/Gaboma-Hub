@@ -266,7 +266,8 @@ def application_detail(request, pk: int):
     edit_form = ApplicationEditForm(instance=app)
     photo_form = PhotoForm()
     assign_form = AssignForm(initial={"owner": app.submitted_by_id})
-    plan_form = AssignPlanForm()
+    current_plan = ListingPlan.objects.filter(code=app.plan_code, is_active=True).first() if app.plan_code else None
+    plan_form = AssignPlanForm(initial={"plan": current_plan, "billing": "quarter"} if current_plan else {"billing": "quarter"})
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "update":
@@ -301,11 +302,18 @@ def application_detail(request, pk: int):
             )
             return redirect("console:application", pk=pk)
         elif action == "renew":
-            _run(
-                request,
-                lambda: renew_subscription(request.user, app, request.POST.get("receipt", ""), request.POST.get("note", "")),
-                f"Abonnement de {app.name} renouvelé d'un an.",
-            )
+            plan_form = AssignPlanForm(request.POST)
+            if plan_form.is_valid():
+                data = plan_form.cleaned_data
+                _run(
+                    request,
+                    lambda: renew_subscription(
+                        request.user, app, data["plan"], data["billing"], data["receipt"], data["note"],
+                    ),
+                    f"Abonnement de {app.name} renouvelé ({data['plan'].name}).",
+                )
+            else:
+                messages.error(request, "Choisissez l'offre, la durée, la référence et le motif.")
             return redirect("console:application", pk=pk)
         elif action == "verify":
             payment = get_object_or_404(Payment, pk=request.POST.get("payment"), application=app)

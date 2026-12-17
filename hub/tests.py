@@ -560,7 +560,7 @@ class CatalogueTests(HubTestCase):
         self.assertContains(dash, 'data-logout-open')
         self.assertContains(dash, 'data-studio-tab="compte"')
         self.assertContains(dash, "non modifiable")
-        self.assertContains(dash, "Audience")
+        self.assertContains(dash, "Statistiques")
         self.assertContains(dash, "Revenez à tout moment")
         self.assertContains(dash, ">Annuler<")
         self.client.logout()

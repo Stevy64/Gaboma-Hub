@@ -3731,7 +3731,7 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   }
   html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-body,
   html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-body{
-    flex:none!important;min-height:58px;height:58px;overflow:hidden;
+    flex:none!important;min-height:76px;height:auto;overflow:visible;
   }
   html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-category,
   html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-category,
@@ -8652,8 +8652,8 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
   html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-body,
   html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-body,
   html body.is-search-ocean .stay-rail-square .compact-body{
-    flex:none!important;min-height:54px!important;height:54px!important;overflow:hidden;
-    padding:6px 1px 0!important;
+    flex:none!important;min-height:76px!important;height:auto!important;overflow:visible!important;
+    padding:6px 1px 2px!important;
   }
   html body.is-filtered-results .stay-for-you #app-catalogue.app-grid.layout-grid.is-feed-grid{
     grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px 10px!important;

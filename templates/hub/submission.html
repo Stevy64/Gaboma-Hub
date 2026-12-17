@@ -64,7 +64,7 @@
 {% if application.about %}<div><dt>Présentation</dt><dd>{{ application.about }}</dd></div>{% endif %}
 <div><dt>Adresse</dt><dd>{{ application.website_url }}</dd></div>
 <div><dt>Créateur</dt><dd>{{ application.creator_name|default:application.submitted_by }}{% if application.creator_city %} · {{ application.creator_city }}{% endif %}</dd></div>
-<div><dt>Abonnement</dt><dd>{{ application.fee_amount|fcfa }} / an · jusqu'au {{ application.coverage_until|date:"d/m/Y H:i" }}</dd></div>
+<div><dt>Abonnement</dt><dd>{{ application.fee_amount|fcfa }}{% if application.fee_period_label %} / {{ application.fee_period_label }}{% endif %}{% if application.coverage_until %} · jusqu'au {{ application.coverage_until|date:"d/m/Y H:i" }}{% endif %}</dd></div>
 <div><dt>Fiche créée</dt><dd>{{ application.created_at|date:"d/m/Y H:i" }}</dd></div>
 </dl>
 <form method="post" action="{% url 'hub:confirm' application.public_id %}" class="confirm-form">{% csrf_token %}

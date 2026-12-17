@@ -173,26 +173,37 @@ class ConsoleSurfaceTests(TestCase):
             "action": "update", "name": "Dossier public", "category": category.pk,
             "description": "Une soumission.", "about": "Détail", "creator_name": "Cabinet",
             "creator_city": "Libreville", "website_url": "https://app.example.ga",
-            "color": "sage", "icon": "custom",
+            "color": "sage", "use_color": "yes", "icon": "custom", "plan_code": "",
         })
         self.assertEqual(edited.status_code, 302)
         app.refresh_from_db()
         self.assertEqual(app.name, "Dossier public")
         self.assertEqual(app.slug, "dossier")
+        from hub.models import ListingPlan
+        plan = ListingPlan.objects.get(code="decouverte")
         paid = self.client.post(f"/admin/applications/{app.pk}/", {
-            "action": "confirm", "receipt": "RECU-1", "note": "Espèces au bureau",
+            "action": "assign-plan",
+            "plan": plan.pk,
+            "billing": "year",
+            "receipt": "RECU-1",
+            "note": "Espèces au bureau",
         })
         self.assertEqual(paid.status_code, 302)
         app.refresh_from_db()
         self.assertTrue(app.paid)
         renewed = self.client.post(f"/admin/applications/{app.pk}/", {
-            "action": "renew", "receipt": "RECU-2", "note": "Deuxième année",
+            "action": "renew",
+            "plan": plan.pk,
+            "billing": "quarter",
+            "receipt": "RECU-2",
+            "note": "Renouvellement 3 mois",
         })
         self.assertEqual(renewed.status_code, 302)
         self.assertEqual(Payment.objects.filter(application=app, status="success").count(), 2)
         page = self.client.get(f"/admin/applications/{app.pk}/")
         self.assertContains(page, "Abonnement")
-        self.assertContains(page, "Renouveler un an")
+        self.assertContains(page, "Renouveler selon l'offre")
+        self.assertContains(page, "Durée")
         account = self.client.post("/admin/comptes/", {
             "action": "add", "username": "alice", "email": "alice@example.com",
             "password": "MotDePasse-Console-1", "first_name": "Alice", "is_active": "on",
@@ -214,7 +225,7 @@ class ConsoleSurfaceTests(TestCase):
             "description": "Ajoutée depuis la console.", "about": "",
             "creator_name": "Équipe", "creator_city": "Libreville",
             "website_url": "https://offerte.example.ga",
-            "color": "sage", "icon": "custom", "status": "published",
+            "color": "sage", "use_color": "yes", "icon": "custom", "status": "published",
         })
         self.assertEqual(added.status_code, 302)
         offered = Application.objects.get(name="Offerte")

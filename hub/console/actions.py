@@ -540,8 +540,8 @@ def confirm_receipt(user, app_id: int, receipt: str, amount: int, note: str):
     return confirm_manual_payment(app_id, user, receipt, amount, note, True)
 
 
-def renew_subscription(user, app: Application, receipt: str, note: str) -> Payment:
-    """Ajoute une année à partir de la fin de couverture actuelle."""
+def renew_subscription(user, app: Application, plan: ListingPlan, billing: str, receipt: str, note: str) -> Payment:
+    """Prolonge la couverture selon une offre plateforme (1 mois, 3 mois ou annuel)."""
     if not user.has_perm("hub.change_payment"):
         raise PermissionDenied
     if app.is_admin_added:
@@ -550,33 +550,57 @@ def renew_subscription(user, app: Application, receipt: str, note: str) -> Payme
         raise ValidationError("Une fiche archivée ne se renouvelle pas.")
     if not app.paid:
         raise ValidationError("Confirmez d'abord le règlement en cours avant un renouvellement.")
-    receipt, note = receipt.strip().upper(), note.strip()
+    if plan is None or not plan.is_active:
+        raise ValidationError("Choisissez une offre active.")
+    amount, term_days, per = plan.quote(billing)
+    receipt, note = (receipt or "").strip().upper(), (note or "").strip()
     if not receipt or not note:
         raise ValidationError("Renseignez la référence du reçu et le motif.")
-    if Payment.objects.filter(Q(manual_reference__iexact=receipt) | Q(provider_transaction_id__iexact=receipt)).exists():
-        raise ValidationError("Cette référence est déjà utilisée.")
-    start = app.coverage_until or timezone.now()
-    if start < timezone.now():
-        start = timezone.now()
-    payment = Payment(
-        application=app,
-        user=app.submitted_by or user,
-        reference="HUB-RENEW-" + uuid.uuid4().hex.upper(),
-        amount=app.fee_amount,
-        currency="XAF",
-        status=Payment.Status.SUCCESS,
-        verified_at=timezone.now(),
-        valid_until=start + timedelta(days=365),
-        manual_reference=receipt,
-        manual_note=note,
-        manual_confirmed_by=user,
-        verification_message="Renouvellement confirmé depuis la console.",
-    )
-    try:
-        payment.save()
-    except IntegrityError as exc:
-        raise ValidationError("Cette référence est déjà utilisée.") from exc
-    record(user, payment, ADDITION, f"Renouvellement jusqu'au {timezone.localtime(payment.valid_until):%d/%m/%Y}.")
+    with transaction.atomic():
+        locked = Application.objects.select_for_update().get(pk=app.pk)
+        if not locked.paid:
+            raise ValidationError("Confirmez d'abord le règlement en cours avant un renouvellement.")
+        if Payment.objects.filter(Q(manual_reference__iexact=receipt) | Q(provider_transaction_id__iexact=receipt)).exists():
+            raise ValidationError("Cette référence est déjà utilisée.")
+        start = (
+            Payment.objects.filter(
+                application=locked,
+                status=Payment.Status.SUCCESS,
+                verified_at__isnull=False,
+            )
+            .order_by("-valid_until")
+            .values_list("valid_until", flat=True)
+            .first()
+        )
+        now = timezone.now()
+        if start is None or start < now:
+            start = now
+        locked.plan_code = plan.code
+        locked.fee_amount = amount
+        locked.save(update_fields=["plan_code", "fee_amount", "updated_at"])
+        payment = Payment(
+            application=locked,
+            user=locked.submitted_by or user,
+            reference="HUB-RENEW-" + uuid.uuid4().hex.upper(),
+            amount=amount,
+            currency="XAF",
+            status=Payment.Status.SUCCESS,
+            verified_at=now,
+            term_days=term_days,
+            valid_until=start + timedelta(days=term_days),
+            manual_reference=receipt,
+            manual_note=note,
+            manual_confirmed_by=user,
+            verification_message=f"Renouvellement {plan.name} ({per}) confirmé depuis la console.",
+        )
+        try:
+            payment.save()
+        except IntegrityError as exc:
+            raise ValidationError("Cette référence est déjà utilisée.") from exc
+    record(user, locked, CHANGE, f"Renouvellement {plan.name} ({amount} FCFA / {per}).")
+    record(user, payment, ADDITION, f"Renouvellement jusqu'au {timezone.localtime(payment.valid_until):%d/%m/%Y} ({per}).")
+    from hub.notices import notice_payment_success
+    notice_payment_success(payment)
     return payment
 
 

@@ -528,6 +528,34 @@ class Application(models.Model):
         if not self.pk:
             return None
         return covering_payments(self.pk, self.fee_amount).order_by("-valid_until").values_list("valid_until", flat=True).first()
+
+    @property
+    def fee_period_label(self):
+        """Durée du tarif figé, d'après le dernier paiement confirmé correspondant."""
+        if not self.pk:
+            return ""
+        days = (
+            covering_payments(self.pk, self.fee_amount)
+            .order_by("-valid_until")
+            .values_list("term_days", flat=True)
+            .first()
+        )
+        if not days:
+            days = (
+                self.payments.filter(status="success", amount=self.fee_amount)
+                .order_by("-verified_at")
+                .values_list("term_days", flat=True)
+                .first()
+            )
+        days = int(days or 0)
+        if days <= 0:
+            return ""
+        if days <= 35:
+            return "mois"
+        if days <= 150:
+            return "3 mois"
+        return "an"
+
     @property
     def can_publish(self): return self.is_admin_added or self.paid
     def clean(self):
@@ -705,6 +733,19 @@ class Payment(models.Model):
             if update_fields is not None:
                 kwargs["update_fields"] = set(update_fields) | {"valid_until"}
         super().save(*args, **kwargs)
+
+    @property
+    def term_label(self):
+        """Libellé de durée aligné sur les offres (1 mois, 3 mois, an)."""
+        days = int(self.term_days or 0)
+        if days <= 0:
+            return ""
+        if days <= 35:
+            return "mois"
+        if days <= 150:
+            return "3 mois"
+        return "an"
+
     def __str__(self): return f"{self.reference} · {self.amount} FCFA"
 
 

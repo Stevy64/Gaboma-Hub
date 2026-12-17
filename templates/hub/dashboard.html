@@ -31,7 +31,7 @@
   <div class="studio-nav" role="tablist" aria-label="Votre espace" data-studio-index="{% if studio_tab == 'audience' %}1{% elif studio_tab == 'compte' %}2{% else %}0{% endif %}">
     <span class="studio-nav-glider" aria-hidden="true"></span>
     <a class="studio-nav-item{% if studio_tab == 'apps' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}" role="tab" aria-selected="{% if studio_tab == 'apps' %}true{% else %}false{% endif %}" data-studio-tab="apps" data-studio-nav="0">{% ui_icon 'grid' %}<span>Apps</span></a>
-    <a class="studio-nav-item{% if studio_tab == 'audience' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=audience" role="tab" aria-selected="{% if studio_tab == 'audience' %}true{% else %}false{% endif %}" data-studio-tab="audience" data-studio-nav="1">{% ui_icon 'stats' %}<span>Audience</span></a>
+    <a class="studio-nav-item{% if studio_tab == 'audience' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=audience" role="tab" aria-selected="{% if studio_tab == 'audience' %}true{% else %}false{% endif %}" data-studio-tab="audience" data-studio-nav="1">{% ui_icon 'stats' %}<span>Statistiques</span></a>
     <a class="studio-nav-item{% if studio_tab == 'compte' %} is-active{% endif %}" href="{% url 'hub:dashboard' %}?vue=compte" role="tab" aria-selected="{% if studio_tab == 'compte' %}true{% else %}false{% endif %}" data-studio-tab="compte" data-studio-nav="2">{% ui_icon 'user' %}<span>Profile</span></a>
     <button type="button" class="studio-nav-item studio-nav-exit" data-logout-open data-studio-nav="3">{% ui_icon 'power' %}<span>Quitter</span></button>
     <svg class="studio-wave" viewBox="0 0 1440 48" preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -171,12 +171,12 @@
     <section class="studio-panel{% if studio_tab == 'audience' %} is-shown{% endif %}" data-studio-panel="audience" {% if studio_tab != 'audience' %}hidden{% endif %} role="tabpanel">
       {% if not audience_app %}
       <div class="studio-section-head">
-        <h2>Audience</h2>
+        <h2>Statistiques</h2>
         <p>{% if audience.published %}{{ audience.published }} app{{ audience.published|pluralize }} publiée{{ audience.published|pluralize }}{% else %}Aucune app publiée{% endif %}</p>
       </div>
       {% endif %}
       {% if audience_app %}
-      <a class="studio-back" href="{% url 'hub:dashboard' %}?vue=audience">{% ui_icon 'back' %} Audience</a>
+      <a class="studio-back" href="{% url 'hub:dashboard' %}?vue=audience">{% ui_icon 'back' %} Statistiques</a>
       <div class="studio-section-head">
         <h2>{{ audience_app.name }}</h2>
         <p>{{ audience_app.category }}</p>
@@ -190,15 +190,15 @@
         {% if audience_app.quarter_report %}
         <div><dt>Rapport {{ audience_app.quarter_report.label }}</dt><dd>{{ audience_app.quarter_report.views }} vues · {{ audience_app.quarter_report.opens }} clics · {{ audience_app.quarter_report.favorites }} favoris · {{ audience_app.quarter_report.reviews }} avis</dd></div>
         {% endif %}
-        <div><dt>Tarif</dt><dd>{% if audience_app.is_admin_added %}Offert{% else %}{{ audience_app.fee_amount }} FCFA / an{% endif %}</dd></div>
+        <div><dt>Tarif</dt><dd>{% if audience_app.is_admin_added %}Offert{% else %}{{ audience_app.fee_amount }} FCFA{% if audience_app.fee_period_label %} / {{ audience_app.fee_period_label }}{% endif %}{% endif %}</dd></div>
       </dl>
       <h3 class="studio-sub">Paiements</h3>
       {% if audience_app.recent_payments %}
       <div class="studio-pays">
         {% for payment in audience_app.recent_payments %}
         <div class="studio-pay">
-          <div><strong>{{ payment.amount }} FCFA</strong><small>{{ payment.reference }}</small></div>
-          <div><span>{{ payment.get_status_display }}</span><small>{% if payment.verified_at %}{{ payment.verified_at|date:"d/m/Y à H:i" }}{% else %}{{ payment.created_at|date:"d/m/Y à H:i" }}{% endif %}</small></div>
+          <div><strong>{{ payment.amount }} FCFA{% if payment.term_label %} / {{ payment.term_label }}{% endif %}</strong><small>{{ payment.reference }}</small></div>
+          <div><span>{{ payment.get_status_display }}</span><small>{% if payment.verified_at %}{{ payment.verified_at|date:"d/m/Y à H:i" }}{% else %}{{ payment.created_at|date:"d/m/Y à H:i" }}{% endif %}{% if payment.valid_until %} · jusqu'au {{ payment.valid_until|date:"d/m/Y" }}{% endif %}</small></div>
         </div>
         {% endfor %}
       </div>
@@ -235,7 +235,7 @@
         {% endfor %}
       </div>
       {% if published_apps.paginator.num_pages > 1 %}
-      <nav class="studio-pager" aria-label="Pages de l'audience">
+      <nav class="studio-pager" aria-label="Pages des statistiques">
         {% if published_apps.has_previous %}<a href="{% url 'hub:dashboard' %}?vue=audience&apage={{ published_apps.previous_page_number }}">Précédent</a>{% endif %}
         <span>{{ published_apps.number }} / {{ published_apps.paginator.num_pages }}</span>
         {% if published_apps.has_next %}<a href="{% url 'hub:dashboard' %}?vue=audience&apage={{ published_apps.next_page_number }}">Suivant</a>{% endif %}

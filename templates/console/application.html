@@ -46,7 +46,7 @@
     <div><dt>Favoris</dt><dd>{{ app.like_count }}</dd></div>
     <div><dt>Avis</dt><dd>{{ app.review_total }}{% if rating_avg %} · {{ rating_avg|floatformat:1 }} / 5{% endif %}</dd></div>
     <div><dt>Abonnement</dt><dd>{% if app.is_admin_added %}Offert{% elif app.coverage_until %}jusqu'au {{ app.coverage_until|date:"d/m/Y à H:i" }}{% else %}Aucun règlement{% endif %}</dd></div>
-    <div><dt>Tarif figé</dt><dd>{{ app.fee_amount }} FCFA / an</dd></div>
+    <div><dt>Tarif figé</dt><dd>{{ app.fee_amount }} FCFA{% if latest_payment and latest_payment.term_label %} / {{ latest_payment.term_label }}{% endif %}</dd></div>
     <div><dt>Dernier paiement</dt><dd>{% if latest_payment %}{{ latest_payment.amount }} FCFA · {{ latest_payment.verified_at|date:"d/m/Y à H:i" }}{% else %}Aucun paiement confirmé{% endif %}</dd></div>
   </dl>
 </section>
@@ -246,15 +246,20 @@
     </button>
   </form>
   {% elif can_edit_pay and not app.is_admin_added and app.paid %}
-  <form class="stack" method="post" data-danger="Renouveler l'abonnement de {{ app.name }} pour un an ?">
+  <form class="stack" method="post" data-danger="Renouveler l'abonnement de {{ app.name }} selon l'offre choisie ?">
     {% csrf_token %}
     <input type="hidden" name="action" value="renew">
-    <label for="receipt">Référence du reçu</label>
-    <input class="control" id="receipt" name="receipt" required maxlength="160" autocomplete="off" placeholder="Référence du bordereau">
-    <label for="pay-note">Motif</label>
-    <textarea class="control" id="pay-note" name="note" required maxlength="2000" rows="2" placeholder="Où et comment les fonds ont été reçus"></textarea>
+    {% include "console/_errors.html" with form=plan_form %}
+    <label for="{{ plan_form.plan.id_for_label }}">Offre</label>
+    {{ plan_form.plan }}
+    <label for="{{ plan_form.billing.id_for_label }}">Durée</label>
+    {{ plan_form.billing }}
+    <label for="{{ plan_form.receipt.id_for_label }}">Référence du reçu</label>
+    {{ plan_form.receipt }}
+    <label for="{{ plan_form.note.id_for_label }}">Motif</label>
+    {{ plan_form.note }}
     <button class="act peach" type="submit">
-      <span>Renouveler un an</span>
+      <span>Renouveler selon l'offre</span>
       <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
     </button>
   </form>
@@ -270,7 +275,7 @@
         {% for payment in payments %}
         <tr>
           <td data-label="Référence">{{ payment.reference }}{% if payment.manual_reference %}<small>{{ payment.manual_reference }}</small>{% endif %}</td>
-          <td data-label="Montant">{{ payment.amount }} FCFA</td>
+          <td data-label="Montant">{{ payment.amount }} FCFA{% if payment.term_label %} <small>/ {{ payment.term_label }}</small>{% endif %}</td>
           <td data-label="État">
             {% if payment.status == "success" %}
             <span class="tag tag-ok"><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>Confirmé</span>
