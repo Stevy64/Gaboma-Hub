@@ -48,6 +48,8 @@ def grant_free_publication(application, user):
         payment.verification_message = "Publication offerte par l'administration. Aucun encaissement SingPay."
         payment.save(update_fields=["status", "provider_transaction_id", "verified_at", "verification_message", "updated_at"])
     payment.refresh_from_db()
+    from hub.notices import notice_payment_success
+    notice_payment_success(payment)
     return payment
 
 def start_checkout(application, user, term_days=None):
@@ -55,6 +57,7 @@ def start_checkout(application, user, term_days=None):
         raise ValidationError("Cette soumission ne vous appartient pas.")
     if not singpay_service.is_configured:
         raise PaymentUnavailable("Paiement Mobile n'est pas encore configuré. Votre fiche est conservée ; aucun paiement n'a été effectué.")
+    created_pending = False
     with transaction.atomic():
         app = Application.objects.select_for_update().get(pk=application.pk)
         paid = covering_payments(app.pk, app.fee_amount).first()
@@ -73,6 +76,10 @@ def start_checkout(application, user, term_days=None):
                 app.save(update_fields=["fee_amount", "updated_at"])
         payment = Payment.objects.create(application=app, user=user, amount=app.fee_amount,
             currency="XAF", reference=f"HUB-{uuid.uuid4().hex.upper()}", term_days=term_days or None)
+        created_pending = True
+    if created_pending:
+        from hub.notices import notice_payment_pending
+        notice_payment_pending(payment)
     path = reverse("hub:payment-return", kwargs={"public_id": payment.public_id})
     try:
         ok, data = singpay_service.init_payment(amount=payment.amount, order_id=payment.reference,
@@ -179,6 +186,7 @@ def verify_payment(payment):
         if not provider_id: return _message(payment, "Identifiant Paiement Mobile manquant : paiement non validé.")
         if payment.provider_transaction_id and payment.provider_transaction_id != provider_id:
             return _message(payment, "Identifiant Paiement Mobile différent : paiement non validé.")
+        freshly_confirmed = False
         try:
             with transaction.atomic():
                 locked = Payment.objects.select_for_update().get(pk=payment.pk)
@@ -188,15 +196,22 @@ def verify_payment(payment):
                 locked.verified_at = timezone.now()
                 locked.verification_message = "Montant et référence confirmés directement auprès de Paiement Mobile."
                 locked.save(update_fields=["status", "provider_transaction_id", "verified_at", "verification_message", "updated_at"])
+                freshly_confirmed = True
         except IntegrityError:
             return _message(payment, "Identifiant prestataire déjà lié à un autre paiement : vérification administrative requise.")
         payment.refresh_from_db()
+        if freshly_confirmed:
+            from hub.notices import notice_payment_success
+            notice_payment_success(payment)
         return "Paiement confirmé. Relisez votre fiche puis confirmez-la pour la publier."
     if status in FAILURE_STATUSES:
-        Payment.objects.filter(pk=payment.pk).exclude(status=Payment.Status.SUCCESS).update(
+        updated = Payment.objects.filter(pk=payment.pk).exclude(status=Payment.Status.SUCCESS).update(
             status=Payment.Status.CANCELLED if status in {"cancelled", "canceled"} else Payment.Status.FAILED,
             verification_message="Échec ou annulation confirmé auprès de Paiement Mobile.")
         payment.refresh_from_db()
+        if updated:
+            from hub.notices import notice_payment_failed
+            notice_payment_failed(payment)
         return "Paiement Mobile indique que ce paiement n'a pas abouti."
     return _message(payment, "Paiement encore en cours chez Paiement Mobile.")
 
@@ -223,6 +238,7 @@ def verify_boost(order):
         provider_id = str(remote.get("transaction_id") or order.provider_transaction_id or "").strip()
         if not provider_id:
             return "Identifiant Paiement Mobile manquant."
+        boost_confirmed = False
         try:
             with transaction.atomic():
                 locked = BoostOrder.objects.select_for_update().get(pk=order.pk)
@@ -234,9 +250,13 @@ def verify_boost(order):
                 locked.verification_message = "Boost confirmé auprès de Paiement Mobile."
                 locked.save(update_fields=["status", "provider_transaction_id", "verified_at", "verification_message"])
                 activate_boost(locked)
+                boost_confirmed = True
         except IntegrityError:
             return "Identifiant prestataire déjà utilisé."
         order.refresh_from_db()
+        if boost_confirmed:
+            from hub.notices import notice_boost_success
+            notice_boost_success(order)
         return "Votre application est mise en avant."
     if status in FAILURE_STATUSES:
         BoostOrder.objects.filter(pk=order.pk).exclude(status=BoostOrder.Status.SUCCESS).update(

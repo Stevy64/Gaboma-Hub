@@ -82,7 +82,7 @@ from hub.console.queries import (
     user_queryset,
 )
 from hub.metrics import audience_chart
-from hub.models import Advertisement, Application, ApplicationPhoto, BoostOffer, CatalogueFilter, CatalogueSort, Category, HomeSection, HubAppearance, ListingPlan, LoginEvent, Payment, SectionApp, SubmissionNotice, UserProfile
+from hub.models import AdminNotice, Advertisement, Application, ApplicationPhoto, BoostOffer, CatalogueFilter, CatalogueSort, Category, HomeSection, HubAppearance, ListingPlan, LoginEvent, Payment, SectionApp, UserProfile
 from hub.sections import live_filter, place, unique_slug, unplace
 
 
@@ -885,9 +885,20 @@ def notices(request):
     if denied:
         return denied
     if request.method == "POST":
-        if request.POST.get("action") == "read":
-            SubmissionNotice.objects.filter(pk=request.POST.get("notice"), seen_at__isnull=True).update(seen_at=timezone.now())
+        action = request.POST.get("action")
+        notice_id = request.POST.get("notice")
+        if action == "read":
+            AdminNotice.objects.filter(pk=notice_id, seen_at__isnull=True).update(seen_at=timezone.now())
             messages.success(request, "Notification marquée comme lue.")
+        elif action == "delete":
+            deleted, _ = AdminNotice.objects.filter(pk=notice_id).delete()
+            messages.success(request, "Notification supprimée." if deleted else "Notification introuvable.")
+        elif action == "delete_read":
+            deleted, _ = AdminNotice.objects.filter(seen_at__isnull=False).delete()
+            messages.success(request, f"{deleted} notification(s) lue(s) supprimée(s).")
+        elif action == "delete_all":
+            deleted, _ = AdminNotice.objects.all().delete()
+            messages.success(request, f"{deleted} notification(s) supprimée(s).")
         else:
             unread_notices().update(seen_at=timezone.now())
             messages.success(request, "Notifications marquées comme lues.")
@@ -900,7 +911,9 @@ def notices(request):
             .order_by("-created_at")[:12]
         )
     return render_console(request, "console/notices.html", "notifications", {
-        "notices": SubmissionNotice.objects.select_related("application", "application__category", "application__submitted_by").order_by("-created_at")[:40],
+        "notices": AdminNotice.objects.select_related(
+            "application", "application__category", "account", "payment",
+        ).order_by("-created_at")[:80],
         "pending": Application.objects.filter(status=Application.Status.REVIEW).select_related("category", "submitted_by").order_by("-created_at")[:20],
         "incoming": Application.objects.filter(
             submitted_by__isnull=False,

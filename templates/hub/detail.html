@@ -11,7 +11,7 @@
     <div class="listing-mark">{% include 'hub/_icon.html' with app=application %}</div>
     <div class="listing-id">
       <h1>{{ application.name }}</h1>
-      {% if application.subscription_badge %}<p class="plan-mark plan-mark-{{ application.plan_code }}">{{ application.subscription_badge }}</p>{% endif %}
+      {% include 'hub/_app_badges.html' with app=application %}
       <p class="listing-kicker">{{ application.category.name }}{% if application.creator_city %} · {{ application.creator_city }}{% endif %}</p>
       <p class="listing-by">
         {% if application.creator_name %}Par {{ application.creator_name }} · {% endif %}

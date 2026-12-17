@@ -39,6 +39,8 @@ def confirm_manual_payment(app_id, actor, receipt, amount, note, confirmed):
                 LogEntry.objects.log_actions(user_id=actor.pk,
                     queryset=type(item).objects.filter(pk=item.pk), action_flag=CHANGE,
                     change_message=f'Validation manuelle : {amount} FCFA ; référence {receipt} ; {note}')
+            from hub.notices import notice_payment_success
+            notice_payment_success(payment)
             return payment
     except IntegrityError as exc:
         raise ValidationError('Cette référence est déjà utilisée. Rechargez le dossier avant de réessayer.') from exc

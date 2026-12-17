@@ -11,7 +11,7 @@ from django.db.models import Count, Exists, F, Max, OuterRef, Q, QuerySet
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from hub.models import Application, HubVisitor, Payment, SubmissionNotice, covering_payments
+from hub.models import AdminNotice, Application, HubVisitor, Payment, covering_payments
 
 
 class Point(TypedDict):
@@ -234,4 +234,4 @@ def kpis(user) -> list[dict[str, str]]:
 
 
 def unread_notices():
-    return SubmissionNotice.objects.select_related("application", "application__category").filter(seen_at__isnull=True)
+    return AdminNotice.objects.select_related("application", "application__category", "account", "payment").filter(seen_at__isnull=True)

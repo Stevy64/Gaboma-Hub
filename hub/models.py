@@ -24,7 +24,7 @@ class HubAppearance(models.Model):
     territory_line = models.CharField("bandeau local", max_length=120, blank=True, default="Vos applications 100% Gaboma")
     art_caption = models.CharField("légende de l'illustration", max_length=80, blank=True, default="Vos apps, un seul endroit.")
     site_name = models.CharField("nom du site", max_length=80, blank=True, default="Gaboma Hub")
-    document_title = models.CharField("titre des pages", max_length=140, blank=True, default="Gaboma Hub · Les talents du Gabon, les apps de demain")
+    document_title = models.CharField("titre des pages", max_length=140, blank=True, default="Gaboma Hub · Le répertoire des créateurs gabonais.")
     meta_description = models.CharField("description SEO", max_length=220, blank=True, default="Découvrez les applications des créateurs gabonais : services, commerce, outils et nouveautés. Partagez vos avis sur Gaboma Hub.")
     catalogue_kicker = models.CharField("sur-titre du répertoire", max_length=40, blank=True, default="Le répertoire")
     catalogue_title = models.CharField("titre du répertoire", max_length=80, blank=True, default="Trouvez votre prochaine app.")
@@ -562,9 +562,11 @@ class Application(models.Model):
         self.moderation_note = ""
         self.full_clean()
         self.save(update_fields=["status", "reviewed_by", "reviewed_at", "moderation_note", "updated_at"])
-        SubmissionNotice.objects.create(application=self)
+        from hub.notices import notice_published
+        notice_published(self)
 
 class SubmissionNotice(models.Model):
+    """Ancienne notification de publication — conservée pour historique, remplacée par AdminNotice."""
     application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="notices", verbose_name="application")
     created_at = models.DateTimeField("confirmée le", auto_now_add=True)
     seen_at = models.DateTimeField("lue le", null=True, blank=True)
@@ -574,6 +576,53 @@ class SubmissionNotice(models.Model):
         verbose_name_plural = "notifications de publication"
         indexes = [models.Index(fields=["seen_at", "created_at"], name="hub_notice_seen_created")]
     def __str__(self): return self.application.name
+
+
+class AdminNotice(models.Model):
+    class Kind(models.TextChoices):
+        ACCOUNT = "account", "Nouveau compte"
+        SUBMISSION = "submission", "Nouvelle soumission"
+        REVIEW = "review", "Modifications à valider"
+        PUBLISHED = "published", "Publication confirmée"
+        PAYMENT_PENDING = "payment_pending", "Paiement en attente"
+        PAYMENT_SUCCESS = "payment_success", "Paiement confirmé"
+        PAYMENT_FAILED = "payment_failed", "Paiement échoué"
+        BOOST = "boost", "Boost confirmé"
+
+    kind = models.CharField("type", max_length=20, choices=Kind.choices, db_index=True)
+    title = models.CharField("titre", max_length=160)
+    message = models.CharField("détail", max_length=280, blank=True)
+    link = models.CharField("lien console", max_length=240, blank=True)
+    application = models.ForeignKey(
+        "Application", null=True, blank=True, on_delete=models.CASCADE,
+        related_name="admin_notices", verbose_name="application",
+    )
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+        related_name="admin_notices", verbose_name="compte",
+    )
+    payment = models.ForeignKey(
+        "Payment", null=True, blank=True, on_delete=models.CASCADE,
+        related_name="admin_notices", verbose_name="paiement",
+    )
+    created_at = models.DateTimeField("créée le", auto_now_add=True)
+    seen_at = models.DateTimeField("lue le", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "notification admin"
+        verbose_name_plural = "notifications admin"
+        indexes = [
+            models.Index(fields=["seen_at", "created_at"], name="hub_admin_notice_seen"),
+            models.Index(fields=["kind", "created_at"], name="hub_admin_notice_kind"),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_unread(self):
+        return self.seen_at is None
 
 
 class ApplicationPhoto(models.Model):

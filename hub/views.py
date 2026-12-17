@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from .forms import ApplicationForm, SignupForm, ReviewForm, ProfilePhotoForm
 from .metrics import audience_chart, bump_daily
-from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SectionApp, SubmissionNotice, UserProfile
+from .models import Application, ApplicationPhoto, BoostOffer, BoostOrder, CatalogueSort, Category, Favorite, HomeSection, ListingPlan, Payment, PaymentEvent, Review, HubAppearance, Advertisement, SectionApp, UserProfile
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, normalize_reference, start_boost_checkout, start_checkout, verify_boost, verify_payment
 from .ranking import for_you_order, plan_rank, ranked_ids
 from .sections import curated_ids, grant_free_boost
@@ -453,6 +453,8 @@ def signup(request):
     form = SignupForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
+        from .notices import notice_account_created
+        notice_account_created(user)
         login(request, user, backend="hub.auth_backends.PhoneOrUsernameBackend")
         request.session["hub_welcome"] = True
         return redirect("hub:dashboard")
@@ -559,6 +561,8 @@ def submit_application(request):
         app.save()
         for order, upload in enumerate(form.cleaned_data.get("showcase") or []):
             ApplicationPhoto.objects.create(application=app, image=upload, order=order)
+        from .notices import notice_submission_created
+        notice_submission_created(app)
         return redirect("hub:submission", public_id=app.public_id)
     return render(request, "hub/submit.html", {"form": form})
 
@@ -644,7 +648,8 @@ def edit_submission(request, public_id):
         for offset, upload in enumerate(form.cleaned_data.get("showcase") or []):
             ApplicationPhoto.objects.create(application=app, image=upload, order=start + offset)
         if was_published:
-            SubmissionNotice.objects.create(application=app)
+            from .notices import notice_submission_review
+            notice_submission_review(app)
             messages.success(request, "Modifications envoyées. L'équipe Gaboma Hub les valide avant la remise en ligne.")
         else:
             messages.success(request, "Fiche mise à jour. Relisez-la puis confirmez la publication." if app.paid else "Fiche mise à jour.")

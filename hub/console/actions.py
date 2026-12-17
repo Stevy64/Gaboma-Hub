@@ -187,6 +187,8 @@ def assign_plan_and_confirm(user, app: Application, plan: ListingPlan, billing: 
             raise ValidationError("Cette référence est déjà utilisée.") from exc
     record(user, locked, CHANGE, f"Offre {plan.name} ({amount} FCFA / {per}) assignée et confirmée.")
     record(user, payment, ADDITION, f"Règlement confirmé : {amount} FCFA / {per}.")
+    from hub.notices import notice_payment_success
+    notice_payment_success(payment)
     return payment
 
 
@@ -288,6 +290,8 @@ def create_account(actor, data: dict):
     account.save()
     _store_phone(account, number)
     record(actor, account, ADDITION, "Compte créé depuis la console.")
+    from hub.notices import notice_account_created
+    notice_account_created(account)
     return account
 
 

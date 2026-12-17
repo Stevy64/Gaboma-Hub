@@ -39,6 +39,10 @@ PAGE_COPY = {
         "Conditions d'utilisation · Gaboma Hub",
         "Règles d'utilisation de Gaboma Hub : compte, fiches d'applications, paiement et responsabilités.",
     ),
+    "submit": (
+        "Le répertoire des créateurs gabonais.",
+        "Le répertoire des créateurs gabonais.",
+    ),
 }
 
 
@@ -183,10 +187,19 @@ def page_metadata(request, appearance, application=None):
             },
         ])
     else:
-        title, description = PAGE_COPY.get(name, (
-            clip(getattr(appearance, "document_title", "") or "Gaboma Hub", 60),
-            clip(getattr(appearance, "meta_description", "") or "Découvrez les applications des créateurs gabonais.", 160),
-        ))
+        next_target = (request.GET.get("next") or "").strip()
+        # /soumettre/ exige une connexion : Facebook suit vers login?next=/soumettre/.
+        share_submit = name == "submit" or "/soumettre" in next_target or (request.path or "").startswith("/soumettre")
+        if share_submit:
+            title, description = PAGE_COPY["submit"]
+        else:
+            title, description = PAGE_COPY.get(name, (
+                clip(getattr(appearance, "document_title", "") or "Gaboma Hub", 60),
+                clip(getattr(appearance, "meta_description", "") or "Découvrez les applications des créateurs gabonais.", 160),
+            ))
+        # Remplace l'ancien titre de partage s'il est encore en base.
+        if "Les talents du Gabon, les apps de demain" in title:
+            title = "Gaboma Hub · Le répertoire des créateurs gabonais."
         image = default_share_image(appearance)
         graph = website_graph(description, image)
     noindex = request_is_noindex(request)

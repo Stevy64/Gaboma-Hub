@@ -11,7 +11,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 
-from hub.models import SubmissionNotice
+from hub.models import AdminNotice
 
 
 def staff_console(view: Callable) -> Callable:
@@ -65,7 +65,7 @@ def render_console(request: HttpRequest, template: str, section: str, extra: dic
     context: dict[str, Any] = {
         "section": section,
         "workspace": "Gaboma Hub",
-        "unread": SubmissionNotice.objects.filter(seen_at__isnull=True).count() if user.has_perm("hub.view_application") else 0,
+        "unread": AdminNotice.objects.filter(seen_at__isnull=True).count() if user.has_perm("hub.view_application") else 0,
     }
     context.update(abilities(user))
     if extra:

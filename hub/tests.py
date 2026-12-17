@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 from .admin import ApplicationAdmin, AppearanceAdmin
 from .forms import ApplicationForm
-from .models import Application, AppDailyStat, CatalogueFilter, Category, Favorite, HeroSlide, HomeSection, LoginEvent, Payment, PaymentEvent, Review, HubAppearance, HubVisitor, Advertisement, SubmissionNotice
+from .models import Application, AppDailyStat, AdminNotice, CatalogueFilter, Category, Favorite, HeroSlide, HomeSection, LoginEvent, Payment, PaymentEvent, Review, HubAppearance, HubVisitor, Advertisement, SubmissionNotice
 from .payments.services import PaymentUnavailable, checkout_url_is_safe, exact_amount, start_checkout, verify_payment
 from .payments.singpay import SingPayService
 
@@ -678,8 +678,9 @@ class PaymentTests(HubTestCase):
         self.assertEqual(self.app.status, Application.Status.PUBLISHED)
         self.assertContains(self.client.get(published["Location"]), "Félicitations")
         self.assertContains(self.client.get("/"), self.app.name)
-        notice = SubmissionNotice.objects.get(application=self.app)
+        notice = AdminNotice.objects.get(application=self.app, kind=AdminNotice.Kind.PUBLISHED)
         self.assertIsNone(notice.seen_at)
+        self.assertTrue(notice.is_unread)
     def test_repeated_verified_callback_is_idempotent(self):
         payment = self.payment()
         with patch("hub.payments.services.singpay_service.find_payment_by_reference", return_value=(True, self.remote())) as verify:
@@ -1350,3 +1351,70 @@ class SeoIndexTests(HubTestCase):
         self.assertContains(detail, "sameAs")
         self.assertContains(detail, "ezango.gabomazone.com")
         self.assertContains(detail, "WebPage")
+
+    def test_submit_share_copy_uses_creators_directory_line(self):
+        login = self.client.get(reverse("login"), {"next": "/soumettre/"})
+        self.assertContains(login, "Le répertoire des créateurs gabonais.")
+        self.assertContains(login, 'property="og:title" content="Le répertoire des créateurs gabonais."')
+        self.assertNotContains(login, "Les talents du Gabon, les apps de demain")
+        self.client.force_login(self.user)
+        submit = self.client.get(reverse("hub:submit"))
+        self.assertContains(submit, 'property="og:title" content="Le répertoire des créateurs gabonais."')
+
+    def test_detail_shows_icon_badges_not_overflowing_plan_text(self):
+        self.public.plan_code = "decouverte"
+        self.public.save(update_fields=["plan_code", "updated_at"])
+        page = self.client.get(self.public.get_absolute_url())
+        self.assertNotContains(page, 'plan-mark-decouverte')
+        self.assertNotContains(page, 'class="plan-mark plan-mark-decouverte">Découverte')
+        self.public.plan_code = "leader"
+        self.public.save(update_fields=["plan_code", "updated_at"])
+        leader = self.client.get(self.public.get_absolute_url())
+        self.assertContains(leader, 'aria-label="Ndoss"')
+        self.assertNotContains(leader, ">Éditeur vérifié<")
+
+
+class AdminNoticeTests(HubTestCase):
+    def test_signup_and_submission_create_admin_notices(self):
+        signup = self.client.post(reverse("hub:signup"), {
+            "username": "nouveau-createur",
+            "phone_number": "074 12 34 56",
+            "password1": "LongMotDePasseInattendu789!",
+            "password2": "LongMotDePasseInattendu789!",
+            "accept_terms": "on",
+        })
+        self.assertEqual(signup.status_code, 302)
+        account_notice = AdminNotice.objects.get(kind=AdminNotice.Kind.ACCOUNT)
+        self.assertIn("nouveau-createur", account_notice.title)
+        self.client.force_login(User.objects.get(username="nouveau-createur"))
+        created = self.client.post(reverse("hub:submit"), {
+            "name": "App notifiée",
+            "category": self.category.pk,
+            "creator_name": "Équipe",
+            "description": "Présentation",
+            "about": "Texte complet",
+            "website_url": "https://example.com/notif",
+            "color": "blue",
+            "confirmation": "on",
+            "logo": self.image_upload(),
+            "banner": self.image_upload(),
+            "showcase": [self.image_upload("une.png"), self.image_upload("deux.png")],
+        })
+        self.assertEqual(created.status_code, 302)
+        submission = AdminNotice.objects.get(kind=AdminNotice.Kind.SUBMISSION)
+        self.assertIn("App notifiée", submission.title)
+
+    def test_admin_can_delete_notices(self):
+        notice = AdminNotice.objects.create(
+            kind=AdminNotice.Kind.ACCOUNT,
+            title="Compte test",
+            message="À supprimer",
+            account=self.user,
+        )
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("console:notices"))
+        self.assertContains(page, "Compte test")
+        self.assertContains(page, 'name="action" value="delete"')
+        deleted = self.client.post(reverse("console:notices"), {"action": "delete", "notice": notice.pk})
+        self.assertEqual(deleted.status_code, 302)
+        self.assertFalse(AdminNotice.objects.filter(pk=notice.pk).exists())

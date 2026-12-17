@@ -3705,10 +3705,12 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   html body.home-dual-mode .promo-rail::-webkit-scrollbar{display:none}
   html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
   html body.home-dual-mode .stay-rail-square .stay-rail>.app-card.compact-card{
-    flex:0 0 42%!important;width:42%!important;min-width:42%!important;
+    flex:0 0 42%!important;width:42%!important;min-width:42%!important;max-width:42%!important;
     scroll-snap-align:start;padding:0!important;
     background:transparent!important;border:0!important;box-shadow:none!important;
     border-radius:0!important;animation:none!important;
+    display:flex!important;flex-direction:column!important;align-self:flex-start!important;
+    height:auto!important;min-height:0!important;
   }
   html body.home-dual-mode .stay-rail-banners .stay-rail>.app-card.compact-card{
     flex:0 0 78%!important;width:78%!important;min-width:78%!important;
@@ -3718,7 +3720,25 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   }
   html body.home-dual-mode .stay-for-you .compact-cover,
   html body.home-dual-mode .stay-rail-square .compact-cover{
-    aspect-ratio:1/1!important;border-radius:16px!important;overflow:hidden;
+    aspect-ratio:1/1!important;width:100%!important;flex:none!important;
+    border-radius:16px!important;overflow:hidden;
+  }
+  html body.home-dual-mode .stay-for-you .compact-cover>img,
+  html body.home-dual-mode .stay-rail-square .compact-cover>img{
+    position:absolute;inset:0;width:100%!important;height:100%!important;
+    object-fit:cover!important;object-position:center;
+  }
+  html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-body,
+  html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-body{
+    flex:none!important;min-height:74px;height:74px;overflow:hidden;
+  }
+  html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-category,
+  html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-category,
+  html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-unrated,
+  html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-unrated,
+  html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-meta,
+  html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-meta{
+    white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%;
   }
   html body.home-dual-mode .stay-rail-banners .compact-cover{
     aspect-ratio:16/9!important;border-radius:16px!important;overflow:hidden;
@@ -8587,15 +8607,18 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
 }
 @media (max-width:760px){
   html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
-  html body.home-dual-mode .stay-rail>.app-card.compact-card,
+  html body.home-dual-mode .stay-rail-square .stay-rail>.app-card.compact-card,
   html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
-  html body.is-search-ocean .stay-rail-square .stay-rail>.app-card.compact-card,
+  html body.is-search-ocean .stay-rail-square .stay-rail>.app-card.compact-card{
+    flex:0 0 42%!important;width:42%!important;min-width:42%!important;max-width:42%!important;
+  }
+  html body.home-dual-mode .stay-rail-banners .stay-rail>.app-card.compact-card,
   html body.is-search-ocean .stay-rail-banners .stay-rail>.app-card.compact-card{
-    flex:0 0 92px!important;width:92px!important;min-width:92px!important;
+    flex:0 0 78%!important;width:78%!important;min-width:78%!important;max-width:78%!important;
   }
   html body.home-dual-mode .stay-for-you .compact-cover,
-  html body.home-dual-mode .stay-rail .compact-cover{
-    border-radius:22px!important;
+  html body.home-dual-mode .stay-rail-square .compact-cover{
+    border-radius:16px!important;
   }
   html body.is-filtered-results .stay-for-you #app-catalogue.app-grid.layout-grid.is-feed-grid{
     grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px 10px!important;
@@ -10197,6 +10220,11 @@ html body .plan-mark-boost{background:#0f766e}
 html body .studio-app-copy .app-badges{margin-top:6px}
 html body .studio-app-copy .plan-mark{width:20px;height:20px}
 html body .studio-app-copy .plan-mark .ui-icon{width:11px;height:11px}
+html body .app-detail.listing .listing-id .app-badges{display:inline-flex;margin:0 0 8px}
+html body .app-detail.listing .listing-id .plan-mark{width:22px;height:22px}
+html body .app-detail.listing .listing-id .plan-mark .ui-icon{width:12px;height:12px}
+/* Ancien badge texte : ne plus jamais le laisser déborder en pastille 22px. */
+html body .app-detail.listing .listing-id > .plan-mark:not(:has(.ui-icon)){display:none}
 html body .compact-cover.color-white,
 html body .app-preview-slide.color-white,
 html body .app-preview.is-quiet .app-preview-gallery-wrap.color-white,

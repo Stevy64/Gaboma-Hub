@@ -3,18 +3,30 @@
 {% block content %}
 <header class="page-head">
   <div>
-    <p class="kicker">Soumissions</p>
+    <p class="kicker">Console</p>
     <h1>Notifications</h1>
-    <p class="lead">Dossiers à examiner, publications confirmées et paiements encore ouverts.</p>
+    <p class="lead">Comptes, soumissions, paiements et publications. Chaque alerte peut être lue ou supprimée.</p>
   </div>
-  {% if unread %}
-  <form method="post">{% csrf_token %}
-    <button class="act violet" type="submit">
-      <span>Tout marquer comme lu</span>
-      <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
-    </button>
-  </form>
-  {% endif %}
+  <div class="notice-head-actions">
+    {% if unread %}
+    <form method="post">{% csrf_token %}
+      <button class="act violet" type="submit">
+        <span>Tout marquer comme lu</span>
+        <i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i>
+      </button>
+    </form>
+    {% endif %}
+    {% if notices %}
+    <form method="post" onsubmit="return confirm('Supprimer toutes les notifications lues ?');">{% csrf_token %}
+      <input type="hidden" name="action" value="delete_read">
+      <button class="act gold compact" type="submit"><span>Supprimer les lues</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+    </form>
+    <form method="post" onsubmit="return confirm('Supprimer toutes les notifications ?');">{% csrf_token %}
+      <input type="hidden" name="action" value="delete_all">
+      <button class="act compact notice-delete" type="submit"><span>Tout supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+    </form>
+    {% endif %}
+  </div>
 </header>
 {% if not pending and not incoming and not notices and not waiting %}
 <section class="panel empty-inbox">
@@ -22,7 +34,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 1 1 12 0c0 7 2 7 2 9H4c0-2 2-2 2-9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
   </span>
   <h2>Rien à traiter</h2>
-  <p class="lead">Les nouvelles soumissions, les publications confirmées par les créateurs et les paiements en attente apparaîtront ici.</p>
+  <p class="lead">Les nouveaux comptes, soumissions, paiements et publications apparaîtront ici.</p>
 </section>
 {% endif %}
 {% if pending %}
@@ -78,24 +90,35 @@
 {% endif %}
 {% if notices %}
 <section class="panel">
-  <div class="panel-head"><h2>{% include "console/_icon.html" with name="check" %}Publications confirmées</h2></div>
+  <div class="panel-head"><h2>{% include "console/_icon.html" with name="bell" %}Alertes</h2><span class="pill">{{ notices|length }}</span></div>
   <ul class="inbox">
     {% for notice in notices %}
-    <li class="{% if not notice.seen_at %}is-new{% endif %}">
+    <li class="{% if notice.is_unread %}is-new{% endif %}">
+      {% if notice.application %}
       {% include "hub/_icon.html" with app=notice.application %}
-      <a href="{% url 'console:application' notice.application_id %}">
-        <strong>{{ notice.application.name }}</strong>
-        <small>{{ notice.application.category }} · {{ notice.application.submitted_by|default:"Équipe" }} · {{ notice.created_at|date:"d/m/Y H:i" }}</small>
-      </a>
-      {% if notice.seen_at %}
-      <span class="tag tag-archived">Lue</span>
       {% else %}
-      <form method="post">{% csrf_token %}
-        <input type="hidden" name="action" value="read">
-        <input type="hidden" name="notice" value="{{ notice.pk }}">
-        <button class="act gold compact" type="submit"><span>Marquer lu</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
-      </form>
+      <span class="app-mark notice-kind-{{ notice.kind }}" aria-hidden="true">{% if notice.kind == "account" %}{% include "console/_icon.html" with name="user" %}{% elif notice.kind == "payment_pending" or notice.kind == "payment_success" or notice.kind == "payment_failed" %}{% include "console/_icon.html" with name="card" %}{% else %}{% include "console/_icon.html" with name="bell" %}{% endif %}</span>
       {% endif %}
+      <a href="{% if notice.link %}{{ notice.link }}{% elif notice.application_id %}{% url 'console:application' notice.application_id %}{% elif notice.account_id %}{% url 'console:user_action' notice.account_id %}{% else %}{% url 'console:notices' %}{% endif %}">
+        <strong>{{ notice.title }}</strong>
+        <small>{{ notice.get_kind_display }}{% if notice.message %} · {{ notice.message }}{% endif %} · {{ notice.created_at|date:"d/m/Y H:i" }}</small>
+      </a>
+      <div class="notice-row-actions">
+        {% if notice.is_unread %}
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="action" value="read">
+          <input type="hidden" name="notice" value="{{ notice.pk }}">
+          <button class="act gold compact" type="submit"><span>Lu</span><i aria-hidden="true">{% include "console/_icon.html" with name="check" %}</i></button>
+        </form>
+        {% else %}
+        <span class="tag tag-archived">Lue</span>
+        {% endif %}
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="notice" value="{{ notice.pk }}">
+          <button class="act compact notice-delete" type="submit" aria-label="Supprimer la notification"><span>Supprimer</span><i aria-hidden="true">{% include "console/_icon.html" with name="trash" %}</i></button>
+        </form>
+      </div>
     </li>
     {% endfor %}
   </ul>

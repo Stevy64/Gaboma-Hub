@@ -76,7 +76,9 @@ def grant_free_boost(application, user, offer):
             verification_message="Boost offert inclus dans Croissance.",
         )
         activate_boost(order)
-        return order
+    from hub.notices import notice_boost_success
+    notice_boost_success(order)
+    return order
 
 
 def activate_boost(order):

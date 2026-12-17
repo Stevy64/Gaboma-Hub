@@ -747,6 +747,15 @@ form.htmx-request { opacity: .62; }
 .inbox li.is-new { box-shadow: inset 3px 0 0 #163056; }
 .inbox a { text-decoration: none; min-width: 0; }
 .inbox small { display: block; color: var(--quiet); }
+.notice-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.notice-row-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.act.notice-delete { background: #fff; color: #9b3b3b; box-shadow: inset 0 0 0 1px #f0c4c4; }
+.act.notice-delete i { background: #fdecec; color: #9b3b3b; }
+.inbox .app-mark {
+  width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
+  background: #eef3fb; color: #163056;
+}
+.inbox .app-mark svg { width: 18px; height: 18px; }
 .bubble {
   width: 44px;
   height: 44px;
