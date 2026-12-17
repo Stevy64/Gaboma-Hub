@@ -23,11 +23,10 @@
       <i aria-hidden="true"></i>
       <span><strong>{{ visitor_count|default:0|short_count }}</strong> Visiteurs</span>
     </div>
-    {% if categories %}
-    <div class="hero-quick-cats" aria-label="Catégories populaires">
+    <div class="hero-quick-cats" aria-label="Accès rapide">
+      <a class="hero-voir-tout" href="{% url 'hub:home' %}?tri=for_you#applications"><span>Voir tout</span>{% ui_icon 'chevron-right' %}</a>
       {% for cat in categories|slice:":4" %}<a class="hero-cat-pill" href="{% url 'hub:home' %}?categorie={{ cat.slug }}#applications">{{ cat.name }}</a>{% endfor %}
     </div>
-    {% endif %}
   </div>
 </div>
 </div>

@@ -30,23 +30,56 @@ class HubSettingsForm(Dressed, forms.ModelForm):
         required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
     )
+    android_app = forms.FileField(
+        label="Application Android (APK)",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": ".apk,application/vnd.android.package-archive"}),
+    )
+    ios_app = forms.FileField(
+        label="Application Apple (IPA)",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": ".ipa"}),
+    )
 
     class Meta:
         model = HubAppearance
         fields = [
             "logo", "site_name", "hero_badge", "hero_title", "hero_subtitle", "hero_description", "territory_line",
             "footer_lead", "footer_colophon", "support_email", "support_phone", "whatsapp_number",
+            "android_app", "play_store_url", "ios_app", "app_store_url",
             "showcase_enabled", "discovery_enabled",
         ]
 
+    def _native_file(self, upload, extension, label):
+        if not upload:
+            return upload
+        name = (getattr(upload, "name", "") or "").lower()
+        if not name.endswith(extension):
+            raise forms.ValidationError(f"Déposez un fichier {label} ({extension}).")
+        size = getattr(upload, "size", 0) or 0
+        if size > 80 * 1024 * 1024:
+            raise forms.ValidationError("Le fichier doit peser au maximum 80 Mo.")
+        return upload
+
+    def clean_android_app(self):
+        return self._native_file(self.cleaned_data.get("android_app"), ".apk", "Android")
+
+    def clean_ios_app(self):
+        return self._native_file(self.cleaned_data.get("ios_app"), ".ipa", "Apple")
+
     def save(self, commit=True):
-        # Un champ fichier vide ne doit pas effacer le logo déjà en place.
-        previous = ""
-        if self.instance.pk and not self.files.get("logo"):
-            previous = HubAppearance.objects.filter(pk=self.instance.pk).values_list("logo", flat=True).first() or ""
+        # Un champ fichier vide ne doit pas effacer le fichier déjà en place.
+        keep = {}
+        if self.instance.pk:
+            for field in ("logo", "android_app", "ios_app"):
+                if not self.files.get(field):
+                    keep[field] = (
+                        HubAppearance.objects.filter(pk=self.instance.pk).values_list(field, flat=True).first() or ""
+                    )
         saved = super().save(commit=False)
-        if previous:
-            saved.logo = previous
+        for field, value in keep.items():
+            if value:
+                setattr(saved, field, value)
         if commit:
             saved.save()
         return saved

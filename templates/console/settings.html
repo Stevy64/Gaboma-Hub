@@ -25,6 +25,20 @@
   <label for="{{ form.support_phone.id_for_label }}">Téléphone</label>{{ form.support_phone }}
   <label for="{{ form.whatsapp_number.id_for_label }}">WhatsApp de l'équipe</label>{{ form.whatsapp_number }}
   <p class="lead">Les utilisateurs écrivent à l'équipe sur ce numéro. Laissez vide pour masquer le lien.</p>
+  <h2 class="with-icon">{% include "console/_icon.html" with name="grid" %}Applications mobiles</h2>
+  <p class="lead">Le bouton « Installer l'application » propose Android et iOS. Déposez un fichier et/ou un lien magasin.</p>
+  <span class="field-label">APK Android</span>
+  <label class="drop"{% if form.instance.android_app %} data-current="{{ form.instance.android_app.url }}"{% endif %}>{{ form.android_app }}</label>
+  {{ form.android_app.errors }}
+  {% if form.instance.android_app %}<p class="lead">APK actuel conservé si vous n'en déposez pas un nouveau.</p>{% endif %}
+  <label for="{{ form.play_store_url.id_for_label }}">Lien Google Play</label>{{ form.play_store_url }}
+  {{ form.play_store_url.errors }}
+  <span class="field-label">IPA Apple</span>
+  <label class="drop"{% if form.instance.ios_app %} data-current="{{ form.instance.ios_app.url }}"{% endif %}>{{ form.ios_app }}</label>
+  {{ form.ios_app.errors }}
+  {% if form.instance.ios_app %}<p class="lead">IPA actuel conservé si vous n'en déposez pas un nouveau.</p>{% endif %}
+  <label for="{{ form.app_store_url.id_for_label }}">Lien App Store</label>{{ form.app_store_url }}
+  {{ form.app_store_url.errors }}
   <h2 class="with-icon">{% include "console/_icon.html" with name="eye" %}Affichage</h2>
   <label class="switch">{{ form.showcase_enabled }}<span class="knob" aria-hidden="true"></span><span>Vitrine d'accueil</span></label>
   <label class="switch">{{ form.discovery_enabled }}<span class="knob" aria-hidden="true"></span><span>Carrousels de découverte</span></label>

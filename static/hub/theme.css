@@ -3127,9 +3127,10 @@ html body.is-search-ocean .stay-carousel .compact-favorite{top:10px;right:10px}
   html body.is-search-ocean.is-stay-compact .stay-desktop-seg{display:none!important}
   html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
   html body.is-search-ocean .stay-rail-square .stay-rail>.app-card.compact-card{
-    flex:0 0 42%!important;
-    width:42%!important;
-    min-width:42%!important;
+    flex:0 0 92px!important;
+    width:92px!important;
+    min-width:92px!important;
+    max-width:92px!important;
   }
   html body.is-search-ocean .stay-rail-banners .stay-rail>.app-card.compact-card{
     flex:0 0 78%!important;
@@ -3705,7 +3706,7 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   html body.home-dual-mode .promo-rail::-webkit-scrollbar{display:none}
   html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
   html body.home-dual-mode .stay-rail-square .stay-rail>.app-card.compact-card{
-    flex:0 0 42%!important;width:42%!important;min-width:42%!important;max-width:42%!important;
+    flex:0 0 92px!important;width:92px!important;min-width:92px!important;max-width:92px!important;
     scroll-snap-align:start;padding:0!important;
     background:transparent!important;border:0!important;box-shadow:none!important;
     border-radius:0!important;animation:none!important;
@@ -3730,7 +3731,7 @@ html body #mobile-add,html body #mobile-add>svg{color:#c28b4e;stroke:currentColo
   }
   html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-body,
   html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-body{
-    flex:none!important;min-height:74px;height:74px;overflow:hidden;
+    flex:none!important;min-height:58px;height:58px;overflow:hidden;
   }
   html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-category,
   html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-category,
@@ -8569,7 +8570,7 @@ html body .journey-shots button{
   html body .journey-mast, html body .journey-intro{max-width:560px}
 }
 
-/* Cartes icône, façon store : plus petites, surtout au téléphone. */
+/* Flèches de section (comme avant). */
 html body.home-dual-mode .stay-more,
 html body.is-search-ocean .stay-more{
   display:inline-flex;align-items:center;justify-content:center;
@@ -8582,6 +8583,33 @@ html body.is-search-ocean .stay-more .ui-icon{
 }
 html body.home-dual-mode .stay-more:hover,
 html body.is-search-ocean .stay-more:hover{background:#163056;color:#fff}
+
+/* Voir tout : dans la rangée des pastilles du hero. */
+html body .hero-voir-tout{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  flex:none;min-height:34px;padding:7px 14px 7px 16px;
+  border-radius:999px;border:1px solid rgba(22,48,86,.12);
+  background:linear-gradient(180deg,#163056,#122847);
+  color:#fff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:.01em;
+  box-shadow:0 6px 16px rgba(22,48,86,.22);
+  transition:transform .2s ease,box-shadow .2s ease,background .2s ease;
+}
+html body .hero-voir-tout span{line-height:1}
+html body .hero-voir-tout .ui-icon{
+  width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.4;
+  transition:transform .2s ease;
+}
+html body .hero-voir-tout:hover{
+  transform:translateY(-1px);
+  box-shadow:0 10px 22px rgba(22,48,86,.28);
+  background:linear-gradient(180deg,#1a3966,#163056);
+}
+html body .hero-voir-tout:hover .ui-icon{transform:translateX(2px)}
+@media (max-width:760px){
+  html body .hero-voir-tout{
+    min-height:32px;padding:6px 12px 6px 14px;font-size:12.5px;
+  }
+}
 html body.home-dual-mode #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
 html body.home-dual-mode .stay-rail>.app-card.compact-card,
 html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
@@ -8610,7 +8638,7 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
   html body.home-dual-mode .stay-rail-square .stay-rail>.app-card.compact-card,
   html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid>.app-card.compact-card,
   html body.is-search-ocean .stay-rail-square .stay-rail>.app-card.compact-card{
-    flex:0 0 42%!important;width:42%!important;min-width:42%!important;max-width:42%!important;
+    flex:0 0 92px!important;width:92px!important;min-width:92px!important;max-width:92px!important;
   }
   html body.home-dual-mode .stay-rail-banners .stay-rail>.app-card.compact-card,
   html body.is-search-ocean .stay-rail-banners .stay-rail>.app-card.compact-card{
@@ -8618,7 +8646,14 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
   }
   html body.home-dual-mode .stay-for-you .compact-cover,
   html body.home-dual-mode .stay-rail-square .compact-cover{
-    border-radius:16px!important;
+    border-radius:18px!important;
+  }
+  html body.home-dual-mode .stay-for-you .app-card.compact-card .compact-body,
+  html body.home-dual-mode .stay-rail-square .app-card.compact-card .compact-body,
+  html body.is-search-ocean .stay-for-you #app-catalogue.app-grid.layout-grid .compact-body,
+  html body.is-search-ocean .stay-rail-square .compact-body{
+    flex:none!important;min-height:54px!important;height:54px!important;overflow:hidden;
+    padding:6px 1px 0!important;
   }
   html body.is-filtered-results .stay-for-you #app-catalogue.app-grid.layout-grid.is-feed-grid{
     grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px 10px!important;
@@ -8663,48 +8698,86 @@ html body.home-dual-mode .app-card.compact-card .compact-identity h3 a{
     width:100%!important;height:100%!important;border-radius:50%!important;flex:none!important;
   }
 }
-html body .app-card.compact-card .compact-cover.is-pending{background:#e7edf5}
+html body .app-card.compact-card .compact-cover.is-pending{background:#dfe7f2}
 html body .app-card.compact-card .compact-cover.is-pending>img{opacity:0}
 html body .app-card.compact-card .compact-cover.is-pending::after{
   content:"";position:absolute;inset:0;height:auto;left:0;right:0;bottom:0;border-radius:inherit;opacity:1;
-  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
-  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+  background:linear-gradient(105deg,#dfe7f2 15%,#f5f8fc 42%,#ffffff 50%,#f5f8fc 58%,#dfe7f2 85%);
+  background-size:240% 100%;animation:card-skeleton 1.05s ease-in-out infinite;
 }
 @keyframes card-skeleton{from{background-position:100% 0}to{background-position:-100% 0}}
+html body [data-skeleton-rail].is-pending .compact-identity h3,
+html body [data-skeleton-rail].is-pending .compact-category{
+  color:transparent!important;border-radius:6px;
+  background:linear-gradient(105deg,#dfe7f2 15%,#f5f8fc 42%,#ffffff 50%,#f5f8fc 58%,#dfe7f2 85%);
+  background-size:240% 100%;animation:card-skeleton 1.05s ease-in-out infinite;
+}
 @media (prefers-reduced-motion:reduce){
-  html body [data-skeleton-rail].is-pending .compact-cover.is-pending::after,
+  html body .app-card.compact-card .compact-cover.is-pending::after,
   html body [data-skeleton-rail].is-pending .compact-identity h3,
   html body [data-skeleton-rail].is-pending .compact-category{animation:none}
 }
 
-/* Recherche : squelette hors écran sans content-visibility (évite les sauts de scroll). */
+/* Lazy : squelette visible jusqu'à l'approche réelle. */
+html body .app-card.compact-card.is-lazy .compact-cover,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover{
-  background:#e7edf5;
+  background:#dfe7f2;
 }
+html body .app-card.compact-card.is-lazy .compact-cover>img,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover>img{
   opacity:0;
 }
+html body .app-card.compact-card.is-lazy .compact-cover::after,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover::after{
   content:"";position:absolute;inset:0;border-radius:inherit;
-  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
-  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+  background:linear-gradient(105deg,#dfe7f2 15%,#f5f8fc 42%,#ffffff 50%,#f5f8fc 58%,#dfe7f2 85%);
+  background-size:240% 100%;animation:card-skeleton 1.05s ease-in-out infinite;
 }
+html body .app-card.compact-card.is-lazy .compact-identity h3,
+html body .app-card.compact-card.is-lazy .compact-identity h3 a,
+html body .app-card.compact-card.is-lazy .compact-category,
+html body .app-card.compact-card.is-lazy .compact-unrated,
+html body .app-card.compact-card.is-lazy .compact-rating,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3 a,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-category,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-unrated,
 html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-rating{
   color:transparent!important;border-radius:6px;
-  background:linear-gradient(100deg,#e7edf5 20%,#f8fafc 45%,#e7edf5 70%);
-  background-size:220% 100%;animation:card-skeleton 1.15s ease-in-out infinite;
+  background:linear-gradient(105deg,#dfe7f2 15%,#f5f8fc 42%,#ffffff 50%,#f5f8fc 58%,#dfe7f2 85%);
+  background-size:240% 100%;animation:card-skeleton 1.05s ease-in-out infinite;
 }
 @media (prefers-reduced-motion:reduce){
+  html body .app-card.compact-card.is-lazy .compact-cover::after,
+  html body .app-card.compact-card.is-lazy .compact-identity h3,
+  html body .app-card.compact-card.is-lazy .compact-category,
   html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-cover::after,
   html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-identity h3,
   html body.is-filtered-results #app-catalogue.is-feed-grid>.app-card.is-lazy .compact-category{
     animation:none;
   }
 }
+html body .install-sheet{display:grid;gap:12px}
+html body .install-sheet-lead{margin:0;color:#4a5b73;font-size:14.5px;line-height:1.45}
+html body .install-choice{
+  display:grid;gap:10px;
+}
+html body .install-choice a{
+  display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 14px;
+  border-radius:16px;border:1px solid rgba(22,48,86,.1);background:#f7f9fc;
+  color:#163056;text-decoration:none;transition:background .18s ease,border-color .18s ease,transform .18s ease;
+}
+html body .install-choice a:hover{
+  background:#fff;border-color:rgba(22,48,86,.22);transform:translateY(-1px);
+}
+html body .install-choice .install-ico{
+  flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+  background:#163056;color:#fff;
+}
+html body .install-choice .install-ico svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8}
+html body .install-choice .install-ico.is-ios{background:#111827}
+html body .install-choice strong{display:block;font-size:14.5px;font-weight:700}
+html body .install-choice small{display:block;margin-top:2px;color:#6a7a90;font-size:12.5px}
 
 /* Fiche application : image pleine largeur, texte calme. */
 html body .hub-sheet-card.is-app-preview:has(.app-preview.is-quiet){

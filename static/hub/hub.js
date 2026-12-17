@@ -534,8 +534,11 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     event.preventDefault();
     const agent = navigator.userAgent || '';
     const platform = /android/i.test(agent) ? 'android' : /iphone|ipad|ipod/i.test(agent) ? 'ios' : 'desktop';
-    const native = platform === 'android' ? install.dataset.android : platform === 'ios' ? install.dataset.ios : '';
-    if (!native && window.hubInstallPrompt) {
+    const androidUrl = install.dataset.android || install.dataset.playStore || '';
+    const iosUrl = install.dataset.ios || install.dataset.appStore || '';
+    const androidIsStore = !!(install.dataset.playStore && androidUrl === install.dataset.playStore);
+    const iosIsStore = !!(install.dataset.appStore && iosUrl === install.dataset.appStore);
+    if (!androidUrl && !iosUrl && window.hubInstallPrompt) {
       const prompt = window.hubInstallPrompt;
       window.hubInstallPrompt = null;
       prompt.prompt();
@@ -544,20 +547,67 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
     const node = document.createElement('div');
     node.className = 'install-sheet';
     const text = document.createElement('p');
-    if (native) {
-      text.textContent = platform === 'android'
-        ? 'L’application Android de Gaboma Hub est disponible. Vous pouvez l’installer sur ce téléphone.'
-        : 'L’application Apple de Gaboma Hub est disponible. Vous pouvez la télécharger sur cet appareil.';
+    text.className = 'install-sheet-lead';
+    const choice = document.createElement('div');
+    choice.className = 'install-choice';
+    const makeChoice = (href, title, hint, kind, external) => {
       const link = document.createElement('a');
-      link.className = 'hub-sheet-go';
-      link.href = native;
-      link.textContent = platform === 'android' ? 'Télécharger l’application Android' : 'Télécharger l’application Apple';
-      node.append(text, link);
+      link.href = href;
+      if (external) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+      const ico = document.createElement('span');
+      ico.className = `install-ico${kind === 'ios' ? ' is-ios' : ''}`;
+      ico.setAttribute('aria-hidden', 'true');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', kind === 'ios'
+        ? 'M10 3h4M9 7h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm3 14h.01'
+        : 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm5 16h.01M8 7h8');
+      svg.append(path);
+      ico.append(svg);
+      const copy = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = title;
+      const small = document.createElement('small');
+      small.textContent = hint;
+      copy.append(strong, small);
+      link.append(ico, copy);
+      return link;
+    };
+    if (androidUrl || iosUrl) {
+      text.textContent = 'Choisissez votre téléphone pour télécharger Gaboma Hub.';
+      if (androidUrl) {
+        choice.append(makeChoice(
+          androidUrl,
+          'Android',
+          androidIsStore ? 'Ouvrir sur Google Play' : 'Télécharger l’APK',
+          'android',
+          androidIsStore || /^https?:\/\//i.test(androidUrl)
+        ));
+      }
+      if (iosUrl) {
+        choice.append(makeChoice(
+          iosUrl,
+          'iPhone / iPad',
+          iosIsStore ? 'Ouvrir sur l’App Store' : 'Télécharger l’application Apple',
+          'ios',
+          iosIsStore || /^https?:\/\//i.test(iosUrl)
+        ));
+      } else if (platform === 'ios') {
+        const tip = document.createElement('p');
+        tip.className = 'install-sheet-lead';
+        tip.textContent = 'Sur iPhone, ouvrez aussi le menu Partager, puis « Sur l’écran d’accueil ».';
+        node.append(text, choice, tip);
+        openSheet({ kickerText: 'Installation', titleText: 'Installer Gaboma Hub', node });
+        return;
+      }
+      node.append(text, choice);
     } else if (platform === 'ios') {
       text.textContent = 'Sur iPhone, ouvrez le menu Partager du navigateur, puis choisissez « Sur l’écran d’accueil ».';
       node.append(text);
     } else {
-      text.textContent = 'Aucune application native n’est proposée pour cet appareil. Utilisez le menu du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+      text.textContent = 'Aucune application native n’est proposée pour le moment. Utilisez le menu du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
       node.append(text);
     }
     openSheet({ kickerText: 'Installation', titleText: 'Installer Gaboma Hub', node });
@@ -816,10 +866,9 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
   settleAll();
 })();
 
-// Résultats : skeleton hors écran, puis révélation propre à l'approche.
+// Cartes : squelette visible hors écran, révélation à l'approche.
 (() => {
-  const grid = document.querySelector('#app-catalogue.is-feed-grid');
-  if (!grid || !('IntersectionObserver' in window)) return;
+  if (!('IntersectionObserver' in window)) return;
   const reveal = (card) => {
     card.querySelectorAll('img[data-lazy-src]').forEach((img) => {
       if (!img.getAttribute('src')) img.src = img.dataset.lazySrc;
@@ -846,13 +895,13 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
       reveal(entry.target);
       observer.unobserve(entry.target);
     });
-  }, { rootMargin: '360px 0px', threshold: 0.01 });
+  }, { rootMargin: '96px 0px', threshold: 0.01 });
   const arm = (root) => {
-    const scope = root || grid;
-    scope.querySelectorAll('.app-card:not([data-lazy-armed])').forEach((card) => {
+    const scope = root || document;
+    scope.querySelectorAll('.app-card.compact-card:not([data-lazy-armed])').forEach((card) => {
       card.dataset.lazyArmed = '1';
       const box = card.getBoundingClientRect();
-      const near = box.top < window.innerHeight + 360 && box.bottom > -80;
+      const near = box.top < window.innerHeight + 72 && box.bottom > -40;
       if (near) {
         reveal(card);
         return;
@@ -863,12 +912,14 @@ document.querySelectorAll('.hub-form textarea[maxlength]').forEach(input => {
         img.removeAttribute('loading');
       });
       card.classList.add('is-lazy');
+      const cover = card.querySelector('.compact-cover');
+      if (cover) cover.classList.add('is-pending');
       observer.observe(card);
     });
     if (window.hubSettleCovers) window.hubSettleCovers(scope);
   };
   window.hubArmLazyCards = arm;
-  arm(grid);
+  arm(document);
 })();
 
 // Le répertoire charge la suite au fil du scroll, comme un flux d'actualité.
